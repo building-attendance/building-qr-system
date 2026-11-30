@@ -84,7 +84,7 @@ jobs:
       id-token: write
     steps:
       - name: Harden the runner (audit only for now)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
 
@@ -94,7 +94,7 @@ jobs:
           persist-credentials: false
 
       - name: Claude reviews the pull request
-        uses: anthropics/claude-code-action@61a9c274fa7110a66dfafc1bbbced03833eb25fe # v1.0.269
+        uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1.0.286
         with:
           # The owner's Pro or Max subscription, made by `claude setup-token`. Never an API key: the project pays for none.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
