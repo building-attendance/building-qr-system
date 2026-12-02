@@ -39,7 +39,9 @@
 # read as a prompt.
 #
 # Why the tool lists are what they are. The action grants git add, git commit and its own push wrapper by itself, and edits
-# inside the checkout with --permission-mode acceptEdits. That is why Edit and Write are not listed (the action's own
+# inside the checkout with --permission-mode acceptEdits, which claude_args sets explicitly: since v1.0.273 the action
+# starts a session in auto mode, where a tool call that no allow rule covers can still run, so the allow list would no
+# longer be strict (tests/agent-loop-rules.test.js pins the mode). That is why Edit and Write are not listed (the action's own
 # source says that listing them would allow writes anywhere on the runner) and why there is no Bash(git push *): the
 # wrapper (scripts/git-push.sh in the action) accepts only `origin <ref>` without flags, because `git push` with flags can
 # run commands. Do not add either. Bash(gh pr create *) is denied: the owner opens the pull request. The paths that an
@@ -162,7 +164,7 @@ jobs:
       DATABASE_URL_UNPOOLED: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - name: Harden the runner (audit only for now)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
 
@@ -253,7 +255,7 @@ jobs:
           git show origin/master:CLAUDE.md > /dev/null
 
       - name: Claude works on the task
-        uses: anthropics/claude-code-action@61a9c274fa7110a66dfafc1bbbced03833eb25fe # v1.0.269
+        uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1.0.286
         with:
           # The owner's Pro or Max subscription, made by `claude setup-token`. Never an API key: the project pays for none.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -278,6 +280,7 @@ jobs:
           claude_args: |
             --model claude-sonnet-5-5
             --max-turns 30
+            --permission-mode acceptEdits
             --allowedTools "Read,Glob,Grep,Bash(npm ci),Bash(npm run test:unit),Bash(npm run test:unit *),Bash(npx vitest *),Bash(npx playwright *),Bash(npm run build),Bash(node scripts/check-*),Bash(git status *),Bash(git diff *),Bash(git log *),Bash(git show origin/master:AGENTS.md),Bash(git show origin/master:CLAUDE.md)"
             --disallowedTools "WebFetch,WebSearch,Bash(curl *),Bash(wget *),Bash(gh pr merge *),Bash(gh pr create *),Bash(gh api *),Bash(vercel *),Bash(git push --force *),Bash(git push -f *),Bash(git * --output*),Edit(./.github/**),Edit(./scripts/check-*),Edit(./scripts/hooks/**),Edit(./scripts/text-rules.mjs),Edit(./.claude/**),Edit(./.env),Edit(./.env.local),Edit(./.env.*.local),Edit(./.env.production),Write(./.github/**),Write(./scripts/check-*),Write(./scripts/hooks/**),Write(./scripts/text-rules.mjs),Write(./.claude/**),Write(./.env),Write(./.env.local),Write(./.env.*.local),Write(./.env.production),MultiEdit(./.github/**),MultiEdit(./scripts/check-*),MultiEdit(./scripts/hooks/**),MultiEdit(./scripts/text-rules.mjs),MultiEdit(./.claude/**),MultiEdit(./.env),MultiEdit(./.env.local),MultiEdit(./.env.*.local),MultiEdit(./.env.production),Edit(./AGENTS.md),Edit(./CLAUDE.md),Edit(./**/AGENTS.md),Edit(./**/CLAUDE.md),Write(./AGENTS.md),Write(./CLAUDE.md),Write(./**/AGENTS.md),Write(./**/CLAUDE.md),MultiEdit(./AGENTS.md),MultiEdit(./CLAUDE.md),MultiEdit(./**/AGENTS.md),MultiEdit(./**/CLAUDE.md),Edit(./AGENTS.override.md),Edit(./**/AGENTS.override.md),Edit(./agents.md),Edit(./**/agents.md),Edit(./agents.override.md),Edit(./**/agents.override.md),Edit(./claude.md),Edit(./**/claude.md),Write(./AGENTS.override.md),Write(./**/AGENTS.override.md),Write(./agents.md),Write(./**/agents.md),Write(./agents.override.md),Write(./**/agents.override.md),Write(./claude.md),Write(./**/claude.md),MultiEdit(./AGENTS.override.md),MultiEdit(./**/AGENTS.override.md),MultiEdit(./agents.md),MultiEdit(./**/agents.md),MultiEdit(./agents.override.md),MultiEdit(./**/agents.override.md),MultiEdit(./claude.md),MultiEdit(./**/claude.md)"
             --append-system-prompt "You are a coding agent that works for the owner of this repository, on an agent task (a GitHub issue written with the Agent task form) or on review findings for your own pull request. Rules, most important first.
@@ -307,7 +310,7 @@ jobs:
       pull-requests: read # the head of the pull request, after the run
     steps:
       - name: Harden the runner (audit only for now)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
 
