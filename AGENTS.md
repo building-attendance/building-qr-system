@@ -47,25 +47,17 @@ A rule named in parentheses, such as (Safety), is spelled out in that section of
 - A `console.*` call that logs a raw error object, or a Postgres `detail`, `where`, `table`, `column` or `parameters`; a
   token lookup that runs a query before the prefix and length check.
 - A change to a guarded file that loosens a condition its header lists, or drops one from the header:
-  `scripts/backup-db.mjs` (the one local tool that may read production, because it cannot write: a read-only session,
-  the dump and the connection string only to the owner's folder); `scripts/vercel-build.mjs`,
-  `server/productionMigrate.js` and `server/previewMigrate.js` (only the production build of a commit on the production
-  branch from the Vercel Git integration migrates production, and a build whose environment is unknown is refused; the
-  production branch is the default branch as GitHub reports it during the build, never an environment variable, a file
-  of the build or a name in the code; every pending migration is byte-identical to its file on that branch on GitHub,
-  checked against no other branch; a preview build migrates only its own database, and only when every database its
-  environment names is marked `nonprod`; no other database is migrated); `server/firstAdmin.js`
-  (`FIRST_ADMIN_EMAIL`, read only from the server's environment, adds a
-  member only while `admins` holds no row, active or not, only for the e-mail Google marked verified, under the lock
-  that makes two first sign-ins wait for each other, in the sign-in's transaction, with its `audit_log` rows, and is
-  never logged or returned); `.github/workflows/release.yml` and `scripts/release-notes.mjs` (a draft only, never
-  published; `workflow_dispatch` only, run from the default branch only; `contents: write` in its one job only; inputs
-  through `env`; the check of the version and the previous tag; and no way for an agent to run it or to make a release
-  or a tag); `.github/workflows/smoke.yml` (`SMOKE_BASE_URL` only from the environment `smoke`, `SMOKE_AGENT_KEY` only
-  to it); `.github/workflows/auto-merge.yml` and `scripts/check-auto-merge.mjs` (the class and its conditions in Git and
-  pull requests, only the triggers `workflow_run` and `issue_comment`, no code of a pull request checked out or run, the
-  head it decided on, its key only from the environment `auto-merge`, live only by the owner's decision in its own pull
-  request, no bypass but `master-approval`).
+  `scripts/backup-db.mjs`; `scripts/vercel-build.mjs`, `server/productionMigrate.js` and `server/previewMigrate.js`
+  (only the production build of a commit on the production branch from the Vercel Git integration migrates production,
+  and a build whose environment is unknown is refused; the production branch is the default branch as GitHub reports it
+  during the build, never an environment variable, a file of the build or a name in the code; every pending migration is
+  byte-identical to its file on that branch on GitHub, checked against no other branch; a preview build migrates only
+  its own database, and only when every database its environment names is marked `nonprod`; no other database is
+  migrated); `server/firstAdmin.js`; `.github/workflows/release.yml` and `scripts/release-notes.mjs` (a draft only,
+  never published; `workflow_dispatch` only, run from the default branch only; `contents: write` in its one job only;
+  inputs through `env`; the check of the version and the previous tag; and no way for an agent to run it or to make a
+  release or a tag); `.github/workflows/smoke.yml`; `.github/workflows/auto-merge.yml` and
+  `scripts/check-auto-merge.mjs`.
 - A GitHub Actions change that uses an action not pinned to a full commit SHA, widens `permissions`, adds
   `pull_request_target`, or sets `persist-credentials: true`.
 - An endpoint under `/api` without the right authorization check (committee member, service provider, agent key, or the
