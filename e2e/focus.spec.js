@@ -1,6 +1,7 @@
 // Where the keyboard is: every control of both apps shows the ring of docs/design.md (3px, V2/F2), the pickers of the top bar included (their
 // <select> is invisible and clipped by its label, so the label draws the ring), and a field in error keeps its red edge while it has the focus.
-import { test, expect, he, en, adminSignIn, allowConsoleErrors } from './fixtures.js'
+import { randomUUID } from 'node:crypto'
+import { test, expect, he, en, adminSignIn, allowConsoleErrors, SAMPLE_POINT, SCREEN_TITLES } from './fixtures.js'
 
 /** Presses Tab until `locator` holds the focus (at most `max` presses): the focus reaches it the way a keyboard user's does, so :focus-visible matches. */
 async function tabTo(page, locator, max = 40) {
@@ -83,5 +84,110 @@ test.describe('the committee app', () => {
       return { edge: getComputedStyle(el).borderTopColor, danger }
     })
     expect(edge, 'the red edge shows with the focus on the field').toBe(danger)
+  })
+})
+
+// WCAG 2.4.11: on a phone the sticky top row (.a-top) is over the top of the page and the floating tab bar over its bottom, and a control that
+// the keyboard focuses must not stand under either. The bottom is the scroll padding of the root and the top the scroll margin of the controls
+// of the main column (src/admin/admin.css): this is the test of both, at the phone of the committee's pictures.
+test.describe('what the keyboard focuses on a phone is clear of the top row and the tab bar', () => {
+  test.beforeEach(({ page }) => allowConsoleErrors(page, /status of 401/))
+
+  const POINTS_MADE = 12 // enough cards for the Points screen to be about three screens tall at 360 x 640
+  const PRESSES = 80 // the cards have four or five controls each, so this reaches the other end with room to spare
+
+  /** Where the focus is, written for a failure message, and the room it has: its box, the top row's bottom, the tab bar's top. */
+  const whereFocus = (page) => page.evaluate(async () => {
+    // the scroll of a focus may land some frames after the key in WebKit: wait until the page has stood still for ten frames
+    for (let still = 0, last = -1, frames = 0; still < 10 && frames < 200; frames++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      still = window.scrollY === last ? still + 1 : 0
+      last = window.scrollY
+    }
+    const el = document.activeElement
+    const box = el.getBoundingClientRect()
+    const name = el.getAttribute('aria-label') || el.textContent.trim().slice(0, 40) || el.tagName
+    return {
+      name: `<${el.tagName.toLowerCase()}> "${name}"`,
+      inMain: !!el.closest('.a-main'),
+      inBar: !!el.closest('.a-tabbar'),
+      top: box.top, bottom: box.bottom,
+      rowBottom: document.querySelector('.a-top').getBoundingClientRect().bottom,
+      barTop: document.querySelector('.a-tabbar').getBoundingClientRect().top,
+      scrollY: window.scrollY,
+    }
+  })
+
+  /** The focused control is wholly between the top row and the tab bar: both bounds on every press, whichever way the walk goes. */
+  const expectClear = (at, press) => {
+    const where = `press ${press}: ${at.name} (top ${at.top}, bottom ${at.bottom}, scrolled ${at.scrollY}px)`
+    expect(at.top, `${where} is wholly below the top row, which ends at ${at.rowBottom}`).toBeGreaterThanOrEqual(at.rowBottom)
+    expect(at.bottom, `${where} is wholly above the tab bar, which starts at ${at.barTop}`).toBeLessThanOrEqual(at.barTop)
+  }
+
+  async function withLongPoints(page, check) {
+    const tag = randomUUID().slice(0, 6)
+    await page.setViewportSize({ width: 360, height: 640 })
+    await adminSignIn(page, 'settings') // not the Points: the app keeps the list it loaded, and the points below do not exist yet
+    const made = []
+    try {
+      for (let n = 1; n <= POINTS_MADE; n++) {
+        const created = await page.request.post('/api/admin/points', { data: { name: `נקודת מקלדת ${n} ${tag}`, lat: SAMPLE_POINT.lat, lng: SAMPLE_POINT.lng, gps_mode: 'none' } })
+        expect(created.ok(), `point ${n} was made`).toBe(true)
+        made.push((await created.json()).point)
+      }
+      await page.goto('/admin#points')
+      await expect(page.getByRole('heading', { level: 1, name: SCREEN_TITLES.points, exact: true })).toBeVisible()
+      await expect(page.getByText(`נקודת מקלדת ${POINTS_MADE} ${tag}`)).toBeVisible()
+      await expect(page.getByRole('status').filter({ hasText: 'טוען' })).toHaveCount(0)
+      expect(await page.evaluate(() => document.documentElement.scrollHeight), 'the list is long enough to scroll').toBeGreaterThan(640 * 2)
+      await check()
+    } finally {
+      for (const point of made) await page.request.delete(`/api/admin/points/${point.id}`, { data: {} })
+    }
+  }
+
+  test('Shift+Tab up a long list never leaves a control under the top row', async ({ page }) => {
+    await withLongPoints(page, async () => {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      await page.evaluate(() => { document.activeElement?.blur() })
+      let inMain = 0
+      let lowestScroll = Infinity
+      for (let press = 1; press <= PRESSES; press++) {
+        await page.keyboard.press('Shift+Tab')
+        const at = await whereFocus(page)
+        if (!at.inMain) {
+          if (inMain > 0) break // the focus went on past the first control of the page (the row's own buttons)
+          continue // the tab bar, which the walk up starts from
+        }
+        inMain += 1
+        lowestScroll = Math.min(lowestScroll, at.scrollY)
+        expectClear(at, press)
+      }
+      expect(inMain, 'the walk went through the controls of the list').toBeGreaterThan(POINTS_MADE)
+      expect(lowestScroll, 'the walk came back up the page').toBeLessThan(200)
+    })
+  })
+
+  test('Tab down a long list never leaves a control under the tab bar', async ({ page }) => {
+    await withLongPoints(page, async () => {
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await page.evaluate(() => { document.activeElement?.blur() })
+      let inMain = 0
+      let highestScroll = 0
+      for (let press = 1; press <= PRESSES; press++) {
+        await page.keyboard.press('Tab')
+        const at = await whereFocus(page)
+        if (!at.inMain) {
+          if (inMain > 0) break // the focus went on to the tab bar, past the last control of the page
+          continue // the row's own buttons, which the walk down starts from
+        }
+        inMain += 1
+        highestScroll = Math.max(highestScroll, at.scrollY)
+        expectClear(at, press)
+      }
+      expect(inMain, 'the walk went through the controls of the list').toBeGreaterThan(POINTS_MADE)
+      expect(highestScroll, 'the walk went down the page').toBeGreaterThan(640)
+    })
   })
 })
