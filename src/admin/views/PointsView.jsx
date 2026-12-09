@@ -149,7 +149,7 @@ function PointForm({ point, providers, onClose, onSaved }) {
 
   return (
     <Modal
-      title={point ? `עריכת נקודה: ${point.name}` : 'נקודה חדשה'}
+      title={point ? <>עריכת נקודה: <bdi>{point.name}</bdi></> : 'נקודה חדשה'}
       onClose={onClose}
       dirty={dirty}
       busy={busy}
@@ -254,7 +254,7 @@ function QrDialog({ point, onClose, onPrint, onChanged }) {
   }
 
   return (
-    <Modal title={`QR: ${point.name}`} onClose={onClose} size="sm"
+    <Modal title={<>QR: <bdi>{point.name}</bdi></>} onClose={onClose} size="sm"
       footer={<button className="w-btn w-btn--quiet w-btn--small" onClick={onClose}>סגירה</button>}>
       {local && (
         <div className="w-banner w-banner--warn" role="alert">
@@ -339,7 +339,7 @@ export default function PointsView() {
       ? 'לא נרשמו בה נוכחויות.'
       : `${p.scan_count === 1 ? 'הנוכחות היחידה שנרשמה בה נשארת' : `${p.scan_count} הנוכחויות שנרשמו בה נשארות`} בהיסטוריה, עם שם הנקודה.`
     const ok = await confirm({
-      title: `למחוק את "${p.name}"?`,
+      title: <>למחוק את "<bdi>{p.name}</bdi>"?</>,
       body: `${kept} הנקודה נמחקת לצמיתות וקוד ה-QR שלה יפסיק לעבוד. כדי רק להפסיק לקבל בה סריקות, אפשר לסמן אותה כלא פעילה בעריכה.`,
       confirmLabel: 'מחיקת הנקודה', danger: true,
     })
@@ -350,7 +350,7 @@ export default function PointsView() {
   const toggleActive = async (p) => {
     if (p.is_active) {
       const ok = await confirm({
-        title: `להשבית את "${p.name}"?`,
+        title: <>להשבית את "<bdi>{p.name}</bdi>"?</>,
         body: 'הנקודה תפסיק לקבל סריקות. קוד ה-QR המודפס שלה לא משתנה, וכל הנוכחויות שנרשמו בה נשמרות. אפשר להפעיל אותה שוב בכל עת.',
         confirmLabel: 'השבתה', danger: true,
       })

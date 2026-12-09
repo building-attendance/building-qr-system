@@ -8,7 +8,7 @@ import { isSession } from './session.js'
 import { tutorialUrl } from './tutorial.js'
 import { DEVICE_LABEL_MAX_LENGTH } from '../../shared/contract.js'
 import { FLAG_LOCATION_OUTSIDE_RADIUS, FLAG_LOCATION_STALE, FLAG_LOCATION_UNVERIFIED } from '../../shared/flags.js'
-import ThemeSwitch from '../ui/ThemeSwitch.jsx'
+import ThemeSwitch, { usePickerProps } from '../ui/ThemeSwitch.jsx'
 import BuildLabel from '../ui/BuildLabel.jsx'
 import { Sheet } from './Sheet.jsx'
 import {
@@ -58,7 +58,7 @@ export function TopBar({ name = '', address = '', adminEntry = false }) {
         <label className="w-lang">
           <span className="w-sr">{t('lang.label')}</span>
           <IconGlobe size={24} />
-          <select value={lang} onChange={(e) => { setLang(e.target.value); e.target.blur() }}>
+          <select value={lang} {...usePickerProps(setLang)}>
             {langs.map((l) => (
               <option key={l.code} value={l.code} lang={l.code}>{l.label}</option>
             ))}
@@ -129,7 +129,13 @@ export function LoginView({ providers, pointName, notice, onSignedIn }) {
 
   const submit = async (e) => {
     e.preventDefault()
-    if (!selected || !password || busy) return
+    if (!selected || busy) return
+    // The button is never a faded dead one (design.md F2): an empty submit says what is missing next to the field and keeps the focus there.
+    if (!password) {
+      setError('login.empty')
+      pwRef.current?.focus()
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -209,7 +215,7 @@ export function LoginView({ providers, pointName, notice, onSignedIn }) {
               <span className="w-small">{t('login.rememberHint')}</span>
             </span>
           </label>
-          <button className="w-btn" type="submit" disabled={busy || !password}>
+          <button className="w-btn" type="submit" disabled={busy}>
             {busy ? <span className="w-spinner" style={{ width: 24, height: 24, borderWidth: 3 }} /> : t('login.submit')}
           </button>
         </div>
@@ -348,8 +354,10 @@ export function HomeView({ session, visits, pending, syncing, onSync, notice, on
             {visits.map((v) => (
               <li className="w-visit" key={v.id}>
                 <span className="w-visit__time" dir="ltr">{time(v.time)}</span>
-                <span className="w-visit__point"><bdi>{v.point}</bdi></span>
-                <span className={`w-tag${v.pending ? '' : ' w-tag--ok'}`}>{v.pending ? t('home.pending') : t('home.recorded')}</span>
+                <span className="w-visit__main">
+                  <span className="w-visit__point"><bdi>{v.point}</bdi></span>
+                  <span className={`w-tag${v.pending ? '' : ' w-tag--ok'}`}>{v.pending ? t('home.pending') : t('home.recorded')}</span>
+                </span>
               </li>
             ))}
           </ul>
@@ -464,7 +472,7 @@ export function ResultView({ result, pointName, provider, onDone, onRetry }) {
           {/* The point on every outcome that knows it: after a refusal too, the person needs to know where it was. */}
           {point && <span className="w-chip w-chip--point"><IconPin size={18} /><span><bdi>{point}</bdi></span></span>}
           {/* On every outcome: on a shared phone, or after a refusal, the first question is "who am I signed in as?" */}
-          {provider && <span className="w-chip"><IconUser size={18} /><span>{t('checkin.asUser', { name: providerLabel(provider) })}</span></span>}
+          {provider && <span className="w-chip"><IconUser size={18} /><span className="w-chip__clamp">{t('checkin.asUser', { name: providerLabel(provider) })}</span></span>}
         </div>
         {v.verified != null && <span className="w-verified"><IconCheck size={16} />{t('checkin.verified', { distance: distance(v.verified) })}</span>}
       </div>

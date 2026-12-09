@@ -20,6 +20,7 @@ export default {
   'login.rememberHint': 'מתאים לטלפון אישי. בטלפון משותף כבו את האפשרות.',
   'login.submit': 'כניסה',
   'login.changeName': 'לא אני, בחירת חשבון אחר',
+  'login.empty': 'הקלידו סיסמה.',
   'login.wrong': 'הסיסמה שגויה. נסו שוב.',
   'login.locked': 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.',
   'login.network': 'אין חיבור לרשת. נסו שוב כשיש קליטה.',

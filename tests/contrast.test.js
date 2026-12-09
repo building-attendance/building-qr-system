@@ -28,6 +28,15 @@ const lin = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 
 const lum = (c) => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
 const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05) }
 
+// The stroke of the chevron drawn in a select (a data address in src/admin/admin.css): the dark theme's is the plain rule, the light one's the rule under data-theme.
+const chevronOf = (selector) => {
+  const at = adminCss.indexOf(`${selector} {`)
+  if (at < 0) throw new Error(`no rule ${selector}`)
+  const body = adminCss.slice(at, adminCss.indexOf('}', at))
+  return decodeURIComponent(/stroke='(%23[0-9a-f]{6})'/i.exec(body)?.[1] ?? 'missing')
+}
+const chevronStroke = { dark: chevronOf('select.a-input'), light: chevronOf(":root[data-theme='light'] select.a-input") }
+
 const themes = {
   dark: tokens(block('.w-app, .a-app')),
   light: tokens(block(":root[data-theme='light'] .w-app")),
@@ -77,6 +86,13 @@ describe.each(Object.entries(themes))('%s theme meets WCAG AA', (name, t) => {
   // and the ring that shows its open state is --w-info, drawn inside the disc: it is read against the tint on its inside and the page on its outside.
   check('--w-info on the violet tint (the open ring of the account circle)', c('--w-info'), c('--w-tint-violet'), 3)
   check('--w-info on bg (the open ring of the account circle, against the page)', c('--w-info'), surfaces.bg, 3)
+  // The chevron of a select (select.a-input in src/admin/admin.css): a drawing that cannot read a token, so the stylesheet repeats the colour
+  // of --w-field-border for each theme. It is read from the stylesheet, held to that token and to 3:1 on every surface a select stands on.
+  const chevron = parse(chevronStroke[name])
+  it('the chevron of a select is drawn in --w-field-border', () => {
+    expect(chevron).toEqual(c('--w-field-border'))
+  })
+  for (const sn of ['surface', 'surface-2', 'bg']) check(`the chevron of a select on ${sn}`, chevron, surfaces[sn], 3)
   for (const sn of ['surface', 'surface-2', 'bg']) {
     check(`field border on ${sn}`, c('--w-field-border'), surfaces[sn], 3)
     check(`field border (hover) on ${sn}`, c('--w-field-border-hover'), surfaces[sn], 3)

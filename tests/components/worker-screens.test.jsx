@@ -218,6 +218,24 @@ describe('LoginView', () => {
     await waitFor(() => expect(document.activeElement).toBe(field))
   })
 
+  it('leaves "Sign in" enabled with an empty field, and an empty submit says what is missing and keeps the focus on the field (design.md F2)', async () => {
+    withI18n(view())
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(ploni.contact_name) }))
+    const field = screen.getByLabelText(he['login.passwordLabel'], { selector: 'input' })
+    const submit = screen.getByRole('button', { name: he['login.submit'] })
+    expect(submit.disabled, 'never a faded dead button').toBe(false)
+
+    fireEvent.click(submit)
+    expect(await screen.findByText(he['login.empty'])).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toContain(he['login.empty'])
+    expect(api, 'nothing is sent').not.toHaveBeenCalled()
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(field)
+
+    fireEvent.change(field, { target: { value: 'a' } })
+    expect(screen.queryByText(he['login.empty']), 'typing clears it').toBeNull()
+  })
+
   it('says the message in the language the person switches to after it appeared', async () => {
     api.mockRejectedValue(Object.assign(new Error('nope'), { code: 'invalid_credentials', status: 401 }))
     withI18n(<><TopBar />{view()}</>)
