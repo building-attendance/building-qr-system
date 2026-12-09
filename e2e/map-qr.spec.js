@@ -110,8 +110,15 @@ test('the point form shows the app\'s pin and the circle at the point, and only 
       styled: el.innerHTML.includes('style='), // the Content-Security-Policy refuses a style attribute in HTML text
     }
   })
-  const token = await page.evaluate(() => getComputedStyle(document.querySelector('.a-app')).getPropertyValue('--w-primary').trim())
-  const rgb = `rgb(${[1, 3, 5].map((i) => parseInt(token.slice(i, i + 2), 16)).join(', ')})`
+  // the theme's primary colour as the browser computes it, read from an element that takes it (set through the CSSOM, which the policy allows)
+  const rgb = await page.evaluate(() => {
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--w-primary)'
+    document.querySelector('.a-app').append(probe)
+    const colour = getComputedStyle(probe).color
+    probe.remove()
+    return colour
+  })
   expect(look).toEqual({ primary: rgb, fill: rgb, ring: rgb, touchAction: 'none', styled: false })
   const pinBox = await pin.boundingBox()
   expect(Math.min(pinBox.width, pinBox.height), 'the pin is a 44 px target').toBeGreaterThanOrEqual(44)
@@ -237,6 +244,33 @@ test('a new point saved without a pin gets the location error: the first view of
   await dialog.getByRole('button', { name: 'שמירה' }).click()
   await expect(dialog.getByText('נקודה צריכה מיקום במפה.')).toBeVisible()
   await expect(dialog.getByLabel('קו רוחב')).toHaveValue('')
+  await discard(page, dialog)
+})
+
+test('a new point\'s map opens on the bounds of points that stand apart: its middle is their middle', async ({ page }) => {
+  await stubMapImages(page)
+  // The seed puts every point in one place: here the list that the screen reads moves one of them about 450 m north-east, so that the
+  // first view has to fit two places (the points in the database are not changed).
+  const apart = { lat: SAMPLE_POINT.lat + 0.004, lng: SAMPLE_POINT.lng + 0.004 }
+  await page.route('**/api/admin/points', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const response = await route.fetch()
+    const json = await response.json()
+    json.points[0] = { ...json.points[0], ...apart }
+    return route.fulfill({ response, json })
+  })
+  await adminSignIn(page, 'points')
+  await page.getByRole('button', { name: 'נקודה חדשה' }).click()
+  const dialog = page.getByRole('dialog', { name: 'נקודה חדשה' })
+  const map = dialog.getByRole('application', MAP)
+  await expect(map.locator('img.leaflet-tile-loaded').first()).toBeAttached()
+  await page.waitForTimeout(300) // the map fits the points again once the dialog has its size (120 ms after it opens)
+  await map.click()
+  const lat = Number(await dialog.getByLabel('קו רוחב').inputValue())
+  const lng = Number(await dialog.getByLabel('קו אורך').inputValue())
+  const middle = { lat: (SAMPLE_POINT.lat + apart.lat) / 2, lng: (SAMPLE_POINT.lng + apart.lng) / 2 }
+  expect(Math.abs(lat - middle.lat), 'the middle of the view is the middle of the two places').toBeLessThan(0.0005)
+  expect(Math.abs(lng - middle.lng)).toBeLessThan(0.0005)
   await discard(page, dialog)
 })
 

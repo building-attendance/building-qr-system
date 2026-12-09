@@ -46,7 +46,8 @@ export default function MapPicker({ lat, lng, radius, onPick, points, toast, ico
   useEffect(() => {
     const map = L.map(box.current, mapOptions(matchMedia('(pointer: coarse)').matches))
     const view = startView({ lat, lng }, points)
-    if (view.bounds) map.fitBounds(view.bounds, { maxZoom: PIN_ZOOM, padding: [24, 24] })
+    const fit = () => map.fitBounds(view.bounds, { maxZoom: PIN_ZOOM, padding: [24, 24] })
+    if (view.bounds) fit()
     else map.setView(view.center, view.zoom)
     // No "Leaflet" prefix link, and the OSM credit opens in a new tab: a mis-tap on a phone must not leave the
     // page and throw away a half-filled form.
@@ -57,8 +58,12 @@ export default function MapPicker({ lat, lng, radius, onPick, points, toast, ico
     }).addTo(map)
     map.on('click', (e) => { if (!state.current.marker) pick.current(e.latlng) })
     state.current = { map, marker: null, circle: null }
-    // The dialog is still animating in when this runs: recompute the map size afterwards.
-    const t = setTimeout(() => map.invalidateSize(), 120)
+    // The dialog is still animating in when this runs: recompute the map size afterwards, and fit the building's points to that
+    // size again (the zoom of bounds depends on it).
+    const t = setTimeout(() => {
+      map.invalidateSize()
+      if (view.bounds) fit()
+    }, 120)
     return () => {
       clearTimeout(t)
       map.remove()
