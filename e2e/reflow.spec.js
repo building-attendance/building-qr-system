@@ -414,7 +414,8 @@ test.describe('T2 reflow at 320 px: the provider app', () => {
 
       await password.fill(TEST_PASSWORD)
       await page.getByRole('button', { name: words['login.submit'], exact: true }).click()
-      await expect(page.getByRole('heading', { name: words['checkin.far.title'] })).toBeVisible()
+      await expect(page.getByRole('heading', { name: words['checkin.notRecorded'] })).toBeVisible()
+      await expect(page.getByText(words['checkin.far.title'])).toBeVisible()
       await check(`provider ${lang}: result, too far`)
 
       await context.setGeolocation(NEAR)

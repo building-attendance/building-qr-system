@@ -99,7 +99,8 @@ test.describe('provider app', () => {
 
     await context.setGeolocation(FAR)
     await page.goto(scanLink(POINTS.gym)) // the gym requires the location
-    await expect(page.getByRole('heading', { name: he['checkin.far.title'] })).toBeVisible()
+    await expect(page.getByRole('heading', { name: he['checkin.notRecorded'] })).toBeVisible()
+    await expect(page.getByText(he['checkin.far.title'])).toBeVisible()
     await scanBothThemes(page, 'provider he: refused, too far')
 
     // a phone that refuses to say where it is (the browser answers "denied" at once, to a single request and to a watch: a
@@ -112,7 +113,8 @@ test.describe('provider app', () => {
       }
     })
     await page.goto(scanLink(POINTS.gym))
-    await expect(page.getByRole('heading', { name: he['checkin.needLocation.title'] })).toBeVisible()
+    await expect(page.getByRole('heading', { name: he['checkin.notRecorded'] })).toBeVisible()
+    await expect(page.getByText(he['checkin.needLocation.title'])).toBeVisible()
     await scanBothThemes(page, 'provider he: refused, needs the location')
 
     await page.goto(scanLink(UNKNOWN_CODE))

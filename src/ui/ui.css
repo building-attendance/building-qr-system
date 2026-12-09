@@ -20,7 +20,7 @@
   --w-success-bg: #12352a;
   --w-warn: #ffc58a;
   --w-warn-bg: #3a2410;
-  /* The solid amber of the status circle of a result screen that is neither good nor refused (saved on the phone, the position is needed),
+  /* The solid amber of the status circle of a result screen that is neither good nor refused (saved on the phone),
      with --w-on-primary on it (tests/contrast.test.js). Its own token because --w-warn is also text and the icon of a banner: in the light theme
      the circle is the brighter amber of the design canvas (#B4530A, 5.0:1 with white), which is too close to 4.5:1 to be text on the peach tint.
      In the dark theme it is the same colour as --w-warn. */
@@ -339,7 +339,8 @@ a.w-link { display: inline-flex; align-items: center; text-align: center; }
    side in Hebrew and Arabic: there the room for it is kept at the start of the field, or the first letters would run under the button. */
 [dir='rtl'] .w-input { padding-inline: var(--w-layout-eye-width) var(--w-space-4); }
 .w-input:focus { outline: none; border-color: var(--w-focus); box-shadow: 0 0 0 4px var(--w-focus-ring); }
-.w-input--error { border-color: var(--w-danger); }
+/* With :focus too, after .w-input:focus: the focus goes back to a field in error (a failed sign-in), and its edge stays red; the ring stays. */
+.w-input--error, .w-input--error:focus { border-color: var(--w-danger); }
 .w-eye {
   position: absolute; inset-block: 0; inset-inline-end: 0; width: var(--w-layout-eye-width); display: grid; place-items: center;
   background: none; border: 0; cursor: pointer; color: var(--w-text-2); border-radius: var(--w-radius-lg);

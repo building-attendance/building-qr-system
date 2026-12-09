@@ -107,12 +107,18 @@ export function LoginView({ providers, pointName, notice, onSignedIn }) {
   const [show, setShow] = useState(false)
   const [remember, setRemember] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState('') // the key of the message, so that it follows a change of language
   const pwRef = useRef(null)
 
   useEffect(() => {
     if (selected) pwRef.current?.focus()
   }, [selected])
+
+  // After a failure the focus goes back to the field, once the render that enables it again is done: a field that is still
+  // disabled cannot take the focus.
+  useEffect(() => {
+    if (error && !busy) pwRef.current?.focus()
+  }, [error, busy])
 
   const pick = (p) => {
     setSelected(p)
@@ -137,14 +143,11 @@ export function LoginView({ providers, pointName, notice, onSignedIn }) {
       if (!isSession(signedIn)) throw new Error('The sign-in answer cannot be used')
       onSignedIn(signedIn, remember)
     } catch (err) {
-      setError(
-        err.code === 'invalid_credentials' ? t('login.wrong')
-          : err.status === 429 ? t('login.locked')
-          : err.transient ? t('login.network')
-          : t('error.generic'),
-      )
-      setPassword('')
-      pwRef.current?.focus()
+      const wrong = err.code === 'invalid_credentials'
+      setError(wrong ? 'login.wrong' : err.status === 429 ? 'login.locked' : err.transient ? 'login.network' : 'error.generic')
+      // Any failure but a wrong password (no signal, too many attempts) keeps what was typed, as design.md F3 asks. A wrong password
+      // is still cleared to be typed again, as before (e2e/provider.spec.js pins it): F3 names no exception, so this one is a known gap.
+      if (wrong) setPassword('')
       setBusy(false)
     }
   }
@@ -196,7 +199,7 @@ export function LoginView({ providers, pointName, notice, onSignedIn }) {
               </button>
             </div>
             <div id="w-login-error" role="alert" aria-live="assertive">
-              {error && <p className="w-error"><IconAlert size={20} />{error}</p>}
+              {error && <p className="w-error"><IconAlert size={20} />{t(error)}</p>}
             </div>
           </div>
           <label className="w-switch">
@@ -250,8 +253,8 @@ export function LoginView({ providers, pointName, notice, onSignedIn }) {
               <button type="button" className="w-person" onClick={() => pick(p)}>
                 <span className={`w-avatar w-avatar--${tintOf(p.contact_name || p.company)}`} aria-hidden="true">{initial(p.contact_name || p.company)}</span>
                 <span className="w-person__text">
-                  <span className="w-person__name">{p.contact_name || p.company}</span>
-                  {p.contact_name && <span className="w-person__sub">{p.company}</span>}
+                  <span className="w-person__name"><bdi>{p.contact_name || p.company}</bdi></span>
+                  {p.contact_name && <span className="w-person__sub"><bdi>{p.company}</bdi></span>}
                 </span>
                 <IconChevron className="w-flip" />
               </button>
@@ -312,7 +315,7 @@ export function HomeView({ session, visits, pending, syncing, onSync, notice, on
             <IconCloudOff />
             <div className="w-banner__body">{t('home.pendingCount', { count: pending })}</div>
             <button className="w-btn w-btn--small w-btn--quiet" onClick={onSync} disabled={syncing}>
-              <IconSend size={18} />{syncing ? t('home.syncing') : t('home.syncNow')}
+              <IconSend size={18} className="w-flip" />{syncing ? t('home.syncing') : t('home.syncNow')}
             </button>
           </div>
         )}
@@ -422,18 +425,24 @@ export function ResultView({ result, pointName, provider, onDone, onRetry }) {
         warning: result.located === false ? t('checkin.queued.noLocation') : '',
       }
       break
+    // A refusal of the location is titled like every other refusal, "not recorded" (the person's first question), in red: amber is
+    // only "saved on the phone". Its reason is the first line under the title, and the point is named once, in its chip.
     case 'far':
-      v = { tone: 'danger', Icon: IconPinOff, title: t('checkin.far.title'), body: t('checkin.far.body', { distance: distance(result.scan.distance_m ?? 0), point }), retry: true }
+      v = {
+        tone: 'danger', Icon: IconPinOff, title: t('checkin.notRecorded'), reason: t('checkin.far.title'), retry: true,
+        body: t('checkin.far.body', { distance: distance(result.scan.distance_m ?? 0) }),
+      }
       break
     case 'needLocation':
       v = {
-        tone: 'warn', Icon: IconPinOff, title: t('checkin.needLocation.title'), retry: true,
+        tone: 'danger', Icon: IconPinOff, title: t('checkin.notRecorded'), reason: t('checkin.needLocation.title'), retry: true,
         // "denied" needs different advice from "no fix": the fix is in the browser's site settings.
         body: t(result.locationReason === 'denied' ? 'checkin.needLocation.denied' : 'checkin.needLocation.body'),
       }
       break
     default:
-      v = { tone: 'danger', Icon: IconAlert, title: t(errorMessageKey(result.code)), body: '', retry: !isKnownError(result.code) }
+      // The title says the outcome in a few words; the server's reason, with what to do, is the text under it.
+      v = { tone: 'danger', Icon: IconAlert, title: t('checkin.notRecorded'), body: t(errorMessageKey(result.code)), retry: !isKnownError(result.code) }
   }
 
   return (
@@ -442,6 +451,7 @@ export function ResultView({ result, pointName, provider, onDone, onRetry }) {
       <div className="w-result__main">
         <div className="w-ring w-pop"><v.Icon /></div>
         <h1 tabIndex={-1} ref={headingRef}>{v.title}</h1>
+        {v.reason && <p className="w-result__body">{v.reason}</p>}
         {v.body && <p className="w-result__body">{v.body}</p>}
         {v.warning && <p className="w-result__body w-result__warning">{v.warning}</p>}
         {v.stamp && (
@@ -451,7 +461,8 @@ export function ResultView({ result, pointName, provider, onDone, onRetry }) {
           </p>
         )}
         <div className="w-chips">
-          {v.done && point && <span className="w-chip w-chip--point"><IconPin size={18} /><span><bdi>{point}</bdi></span></span>}
+          {/* The point on every outcome that knows it: after a refusal too, the person needs to know where it was. */}
+          {point && <span className="w-chip w-chip--point"><IconPin size={18} /><span><bdi>{point}</bdi></span></span>}
           {/* On every outcome: on a shared phone, or after a refusal, the first question is "who am I signed in as?" */}
           {provider && <span className="w-chip"><IconUser size={18} /><span>{t('checkin.asUser', { name: providerLabel(provider) })}</span></span>}
         </div>
@@ -459,7 +470,8 @@ export function ResultView({ result, pointName, provider, onDone, onRetry }) {
       </div>
       <div className="w-actions">
         {v.retry && <button className="w-btn" onClick={onRetry}>{t('checkin.retry')}</button>}
-        <button className={`w-btn${v.retry ? ' w-btn--quiet' : ''}`} onClick={onDone}>{t('checkin.done')}</button>
+        {/* "Done" only when the visit was recorded or saved on the phone; after a refusal the same button goes back. */}
+        <button className={`w-btn${v.retry ? ' w-btn--quiet' : ''}`} onClick={onDone}>{t(v.done ? 'checkin.done' : 'checkin.back')}</button>
       </div>
     </div>
   )

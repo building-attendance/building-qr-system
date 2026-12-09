@@ -259,8 +259,9 @@ test.describe('the provider app, on a phone', () => {
     await setClock(page, LIVE.far)
     await context.setGeolocation(FAR)
     await page.goto(`/scan?code=${POINTS.lobby.token}`)
-    const farTitle = page.getByRole('heading', { name: he['checkin.far.title'] })
+    const farTitle = page.getByRole('heading', { name: he['checkin.notRecorded'] }) // the box runs from it down to the end of the text
     await expect(farTitle).toBeVisible()
+    await expect(page.getByText(he['checkin.far.title'])).toBeVisible()
     await shot(page, 'provider-far.png', {
       message: [farTitle, page.getByText(startOf(he['checkin.far.body']))],
       retry: page.getByRole('button', { name: he['checkin.retry'] }),
