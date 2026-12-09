@@ -11,8 +11,8 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQ
 
 /**
  * Answers the tiles of the map locally, so that no test depends on a server outside this machine: they come from
- * OpenStreetMap's one address (the URL in MapPicker.jsx). The marker pictures come with the app (data: URLs), so there is
- * nothing to answer for them. Returns the URLs of the tiles that it answered and the host of every request that the page
+ * OpenStreetMap's one address (the URL in MapPicker.jsx). The pin is drawn by the page (an SVG in its HTML), so there is
+ * nothing to answer for it. Returns the URLs of the tiles that it answered and the host of every request that the page
  * made (a data: URL has none).
  */
 async function stubMapImages(page) {
@@ -34,7 +34,52 @@ test.beforeEach(async ({ page }) => {
 /** The tile of the seeded point "לובי": its actions are in the menu of its "more" button. */
 const lobbyTile = (page) => page.getByRole('article').filter({ hasText: 'לובי' })
 
-test('the point form shows the map with the marker and the circle at the point, and a click on the map moves them', async ({ page }) => {
+const MAP = { name: 'מפה לסימון מיקום הנקודה' }
+const PIN = { name: 'סיכת הנקודה' }
+const PLACE_HINT = 'לחצו על המפה כדי לסמן איפה הנקודה. העיגול הוא הרדיוס שבו נחשבת נוכחות.'
+const MOVE_HINT = 'כדי להזיז את הסיכה, גררו אותה. העיגול הוא הרדיוס שבו נחשבת נוכחות.'
+
+/** Lets a click that would move the pin by mistake reach the form: the fields are read after it. */
+const settleClick = (page) => page.waitForTimeout(300)
+
+/** The middle of a locator's box, in the page's CSS pixels. */
+async function middleOf(locator) {
+  const box = await locator.boundingBox()
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+
+/** The scroll position of the nearest box around `locator` that scrolls (the dialog's body). */
+const scrollerTop = (locator) => locator.evaluate((el) => {
+  let box = el.parentElement
+  while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement
+  return box ? Math.round(box.scrollTop) : -1
+})
+
+/**
+ * One finger down at `from`, moved to `to` in ten steps, resting before it lifts so that nothing flings (Chromium only: the CDP
+ * touch events of e2e/admin.spec.js, which this emulation turns into a real touch with the browser's own scrolling).
+ */
+async function fingerDrag(page, from, to) {
+  const cdp = await page.context().newCDPSession(page)
+  const touch = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: at.x, y: at.y }] })
+  await touch('touchStart', from)
+  for (let step = 1; step <= 10; step++) {
+    await touch('touchMove', { x: from.x + ((to.x - from.x) * step) / 10, y: from.y + ((to.y - from.y) * step) / 10 })
+    await page.waitForTimeout(16)
+  }
+  await page.waitForTimeout(200)
+  await touch('touchEnd', to)
+  await cdp.detach()
+}
+
+/** Leaves a form that holds changes without saving them: Esc asks, and "close without saving" closes. */
+async function discard(page, dialog) {
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog', { name: 'לסגור בלי לשמור?' }).getByRole('button', { name: 'סגירה בלי לשמור' }).click()
+  await expect(dialog).toHaveCount(0)
+}
+
+test('the point form shows the app\'s pin and the circle at the point, and only a drag of the pin moves them', async ({ page, browserName }) => {
   const { tiles, hosts } = await stubMapImages(page)
   await adminSignIn(page, 'points')
   await chooseFromMenu(lobbyTile(page), 'עריכה')
@@ -42,47 +87,187 @@ test('the point form shows the map with the marker and the circle at the point, 
 
   // The map has no accessible markup of its own beyond the label that MapPicker gives it. The class names below are
   // Leaflet's, the only handle on what the library drew: the container, the loaded tiles and the radius circle.
-  const map = dialog.getByRole('application', { name: 'מפה לסימון מיקום הנקודה' })
+  const map = dialog.getByRole('application', MAP)
   await expect(map).toHaveClass(/leaflet-container/) // L.map ran on the element
   await expect(map.locator('img.leaflet-tile-loaded').first()).toBeAttached() // the tile layer asked for tiles and drew them
-  await expect(map.locator('svg path.leaflet-interactive')).toHaveCount(1) // the check-in radius, drawn by L.circle
+  const ring = map.locator('svg path.leaflet-interactive')
+  await expect(ring).toHaveCount(1) // the check-in radius, drawn by L.circle
+  await map.evaluate((el) => el.scrollIntoView({ block: 'center' })) // the whole map in sight, where the mouse and a finger can reach it
 
-  // The marker is Leaflet's own: a button that the keyboard reaches, named by its alt text ("Marker").
-  const marker = map.getByRole('button', { name: 'Marker' })
-  await expect(marker).toHaveCount(1)
-  // its picture comes with the app: a PNG inside the bundle (a data: URL), not a request to a server, and the browser decoded it
-  await expect(marker).toHaveAttribute('src', /^data:image\/png;base64,.{100,}/)
-  await expect.poll(() => marker.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0)
-  await expect(map.locator('img.leaflet-marker-shadow')).toHaveAttribute('src', /^data:image\/png;base64,.{100,}/)
+  // The pin is the app's own, drawn by the page: a button that the keyboard reaches, named by its title, 44 px or more each way (T1),
+  // in the theme's primary colour, and so is the circle. A finger on it drags the pin, not the page.
+  const pin = map.getByRole('button', PIN)
+  await expect(pin).toHaveCount(1)
+  await expect(pin.locator('img')).toHaveCount(0) // no picture: nothing to fetch or bundle
+  const look = await pin.evaluate((el) => {
+    const primary = getComputedStyle(el).color
+    const path = el.querySelector('svg path')
+    return {
+      primary,
+      fill: path && getComputedStyle(path).fill,
+      ring: getComputedStyle(document.querySelector('.leaflet-overlay-pane path')).stroke,
+      touchAction: getComputedStyle(el).touchAction,
+      styled: el.innerHTML.includes('style='), // the Content-Security-Policy refuses a style attribute in HTML text
+    }
+  })
+  const token = await page.evaluate(() => getComputedStyle(document.querySelector('.a-app')).getPropertyValue('--w-primary').trim())
+  const rgb = `rgb(${[1, 3, 5].map((i) => parseInt(token.slice(i, i + 2), 16)).join(', ')})`
+  expect(look).toEqual({ primary: rgb, fill: rgb, ring: rgb, touchAction: 'none', styled: false })
+  const pinBox = await pin.boundingBox()
+  expect(Math.min(pinBox.width, pinBox.height), 'the pin is a 44 px target').toBeGreaterThanOrEqual(44)
 
-  // the form fields hold the coordinates of the point, the same ones the marker stands at
+  // A finger that starts on the map scrolls the form (both projects are touch screens with a coarse pointer): Leaflet's touch-action
+  // for a map that also pans by one finger is `none`.
+  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the project has a coarse pointer').toBe(true)
+  expect(await map.evaluate((el) => getComputedStyle(el).touchAction)).toBe('pan-x pan-y')
+
+  // the form fields hold the coordinates of the point, the same ones the pin stands at
   const lat = dialog.getByLabel('קו רוחב')
   const lng = dialog.getByLabel('קו אורך')
   await expect(lat).toHaveValue(String(SAMPLE_POINT.lat))
   await expect(lng).toHaveValue(String(SAMPLE_POINT.lng))
+  await expect(dialog.getByText(MOVE_HINT)).toBeVisible()
 
-  // a click on the map is Leaflet's event: the fields follow it and the marker moves, it is not drawn a second time
-  const before = await marker.boundingBox()
+  // a click on the map of a point that has its pin moves nothing (D13): the pin decides where visits are accepted
   const size = await map.boundingBox()
   await map.click({ position: { x: size.width * 0.25, y: size.height * 0.25 } })
+  await settleClick(page)
+  await expect(lat).toHaveValue(String(SAMPLE_POINT.lat))
+  await expect(lng).toHaveValue(String(SAMPLE_POINT.lng))
+
+  // a drag of the pin with a mouse moves it, and the fields follow at the end of the drag
+  const before = await middleOf(pin)
+  await page.mouse.move(before.x, before.y)
+  await page.mouse.down()
+  for (let step = 1; step <= 10; step++) await page.mouse.move(before.x + step * 4, before.y + step * 3)
+  await page.mouse.up()
   await expect(lat).not.toHaveValue(String(SAMPLE_POINT.lat))
   await expect(lng).not.toHaveValue(String(SAMPLE_POINT.lng))
-  // still the same neighbourhood: the map is zoomed in on the point, so a click inside it is metres away, not degrees
+  // still the same neighbourhood: the map is zoomed in on the point, so a drag inside it is metres away, not degrees
   expect(Math.abs(Number(await lat.inputValue()) - SAMPLE_POINT.lat)).toBeLessThan(0.01)
   expect(Math.abs(Number(await lng.inputValue()) - SAMPLE_POINT.lng)).toBeLessThan(0.01)
-  await expect(marker).toHaveCount(1)
-  await expect.poll(async () => (await marker.boundingBox()).x).not.toBe(before.x)
+  await expect(pin).toHaveCount(1)
+  await expect.poll(async () => (await pin.boundingBox()).x).not.toBe(pinBox.x)
+
+  if (browserName === 'chromium') {
+    // A finger that starts on the map, away from the pin, scrolls the dialog's body and moves nothing. (Playwright's mobile WebKit can
+    // send no touch drag, only taps: there the computed touch-action above is the proof.)
+    await map.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    const moved = { lat: await lat.inputValue(), lng: await lng.inputValue() }
+    const top = await scrollerTop(map)
+    const box = await map.boundingBox()
+    const start = { x: box.x + box.width * 0.2, y: box.y + box.height * 0.8 }
+    await fingerDrag(page, start, { x: start.x, y: start.y - 150 })
+    await expect.poll(() => scrollerTop(map), { message: 'a finger that starts on the map scrolls the dialog' }).toBeGreaterThan(top)
+    await expect(lat).toHaveValue(moved.lat)
+    await expect(lng).toHaveValue(moved.lng)
+
+    // and a finger on the pin drags the pin, not the dialog
+    const scrolled = await scrollerTop(map)
+    const from = await middleOf(pin)
+    await fingerDrag(page, from, { x: from.x - 40, y: from.y + 30 })
+    await expect(lat, 'a finger drags the pin').not.toHaveValue(moved.lat)
+    await expect(lng).not.toHaveValue(moved.lng)
+    expect(await scrollerTop(map), 'the dialog stayed where it was').toBe(scrolled)
+  }
 
   // the tiles were requested from OpenStreetMap's one address (answered here, none came from the internet), and the page
-  // loaded nothing from cdnjs: the marker pictures are not fetched from a CDN
+  // loaded nothing from cdnjs
   expect(tiles.length, 'tiles were requested').toBeGreaterThan(0)
   expect(tiles.every((url) => new URL(url).hostname === 'tile.openstreetmap.org'), 'every tile came from tile.openstreetmap.org').toBe(true)
   expect(hosts, 'the tiles were requested from tile.openstreetmap.org').toContain('tile.openstreetmap.org')
   expect(hosts, 'nothing was requested from cdnjs').not.toContain('cdnjs.cloudflare.com')
 
   // leave without saving: the other specs rely on the point staying where the seed put it
-  await dialog.getByRole('button', { name: 'ביטול' }).click()
-  await expect(dialog).toHaveCount(0)
+  await discard(page, dialog)
+})
+
+test('a new point\'s map opens on the building\'s points, a click places the pin, and a second click does not move it', async ({ page }) => {
+  await stubMapImages(page)
+  await adminSignIn(page, 'points')
+  await page.getByRole('button', { name: 'נקודה חדשה' }).click()
+  const dialog = page.getByRole('dialog', { name: 'נקודה חדשה' })
+  const map = dialog.getByRole('application', MAP)
+  await expect(map.locator('img.leaflet-tile-loaded').first()).toBeAttached()
+
+  // the hint, then "my location now", then the map, then the coordinates: a phone shows how to place the pin before the map
+  const hint = dialog.getByText(PLACE_HINT)
+  const locate = dialog.getByRole('button', { name: 'המיקום שלי כעת' })
+  const lat = dialog.getByLabel('קו רוחב')
+  const lng = dialog.getByLabel('קו אורך')
+  const tops = await Promise.all([hint, locate, map, lat].map(async (l) => (await l.boundingBox()).y))
+  expect(tops, 'hint, my location now, map, coordinates, from the top').toEqual([...tops].sort((a, b) => a - b))
+  // the first view is only a view: the fields stay empty and there is no pin
+  await expect(lat).toHaveValue('')
+  await expect(lng).toHaveValue('')
+  await expect(map.getByRole('button', PIN)).toHaveCount(0)
+
+  // a click in the middle of the first view lands among the building's points (the seed puts them in one place), not on the fallback
+  // centre in Tel Aviv: the view opened on them
+  await map.click()
+  await expect(lat).not.toHaveValue('')
+  const points = (await (await page.request.get('/api/admin/points')).json()).points.filter((p) => p.lat != null && p.lng != null)
+  expect(points.length, 'the building has points with a pin').toBeGreaterThan(0)
+  const at = { lat: Number(await lat.inputValue()), lng: Number(await lng.inputValue()) }
+  const near = 0.001 // about 100 m
+  expect(at.lat).toBeGreaterThan(Math.min(...points.map((p) => p.lat)) - near)
+  expect(at.lat).toBeLessThan(Math.max(...points.map((p) => p.lat)) + near)
+  expect(at.lng).toBeGreaterThan(Math.min(...points.map((p) => p.lng)) - near)
+  expect(at.lng).toBeLessThan(Math.max(...points.map((p) => p.lng)) + near)
+  await expect(map.getByRole('button', PIN)).toHaveCount(1)
+  await expect(dialog.getByText(MOVE_HINT)).toBeVisible()
+
+  // the pin is there now: another click does not move it
+  const size = await map.boundingBox()
+  await map.click({ position: { x: size.width * 0.2, y: size.height * 0.2 } })
+  await settleClick(page)
+  await expect(lat).toHaveValue(String(at.lat))
+  await expect(lng).toHaveValue(String(at.lng))
+
+  await discard(page, dialog)
+})
+
+test('a new point saved without a pin gets the location error: the first view of the map is never a location', async ({ page }) => {
+  await stubMapImages(page)
+  await adminSignIn(page, 'points')
+  await page.getByRole('button', { name: 'נקודה חדשה' }).click()
+  const dialog = page.getByRole('dialog', { name: 'נקודה חדשה' })
+  await expect(dialog.getByRole('application', MAP).locator('img.leaflet-tile-loaded').first()).toBeAttached()
+  await dialog.getByLabel('שם הנקודה').fill('נקודה בלי סיכה')
+  await dialog.getByRole('button', { name: 'שמירה' }).click()
+  await expect(dialog.getByText('נקודה צריכה מיקום במפה.')).toBeVisible()
+  await expect(dialog.getByLabel('קו רוחב')).toHaveValue('')
+  await discard(page, dialog)
+})
+
+test.describe('with a mouse (a fine pointer)', () => {
+  test.use({ hasTouch: false, isMobile: false })
+
+  test('the map still pans by a drag of its background, and that moves no pin', async ({ page }) => {
+    await stubMapImages(page)
+    await adminSignIn(page, 'points')
+    await chooseFromMenu(lobbyTile(page), 'עריכה')
+    const dialog = page.getByRole('dialog', { name: 'עריכת נקודה: לובי' })
+    const map = dialog.getByRole('application', MAP)
+    await expect(map.locator('img.leaflet-tile-loaded').first()).toBeAttached()
+    expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the context has a fine pointer').toBe(true)
+    await expect(map).toHaveClass(/leaflet-grab/) // Leaflet's mark of a map that pans by a drag
+
+    const pin = map.getByRole('button', PIN)
+    await map.evaluate((el) => el.scrollIntoView({ block: 'center' })) // the whole map in sight, where the mouse can reach it
+    const before = await pin.boundingBox()
+    const box = await map.boundingBox()
+    const start = { x: box.x + box.width * 0.2, y: box.y + box.height * 0.8 }
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    for (let step = 1; step <= 10; step++) await page.mouse.move(start.x + step * 6, start.y - step * 6)
+    await page.mouse.up()
+    await expect.poll(async () => (await pin.boundingBox()).x, { message: 'the map panned, and the pin with it' }).not.toBe(before.x)
+    await expect(dialog.getByLabel('קו רוחב')).toHaveValue(String(SAMPLE_POINT.lat))
+    await expect(dialog.getByLabel('קו אורך')).toHaveValue(String(SAMPLE_POINT.lng))
+    await dialog.getByRole('button', { name: 'ביטול' }).click()
+    await expect(dialog).toHaveCount(0)
+  })
 })
 
 // The map's stylesheet comes with the map's own file, so it is still loading when the point form is put in the page for the first time.

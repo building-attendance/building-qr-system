@@ -32,8 +32,8 @@ const MapLoading = () => <div className="a-map a-map--loading"><Spinner label="×
 
 /**
  * The map's place when its download failed. The form still works without it: the coordinates can be typed ("my location now" is in
- * the map's file, which travels with Leaflet, to keep the committee chunk small). Trying again means loading the page again: a browser keeps the failure of a module's download for as long as the
- * page is open (Chromium and WebKit do not ask the server again, measured on 14/10/2026). A reload loses what was typed, so a form
+ * the map's file, which travels with Leaflet, to keep the committee chunk small). Trying again means loading the page again: a
+ * browser keeps the failure of a module's download for as long as the page is open (Chromium and WebKit do not ask the server again, measured on 14/10/2026). A reload loses what was typed, so a form
  * with unsaved changes asks first, in the words of the dialog's own question (F4).
  */
 function MapFailed({ dirty }) {
