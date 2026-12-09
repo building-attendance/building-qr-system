@@ -40,13 +40,16 @@ describe('icon button styling', () => {
   const css = fs.readFileSync(path.join(root, 'src', 'admin', 'admin.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   const rule = (selector) => css.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
 
-  it('is grey, with no edge and no fill, and turns the palette blue on hover, press and focus', () => {
+  it('is grey, with no edge and no fill, turns the palette blue on hover, press and focus, and keeps the focus ring', () => {
     const base = rule('.a-icon-btn')
     expect(base).toContain('background: none')
     expect(base).toContain('border: 0')
     expect(base).toContain('var(--w-text-2)')
     expect(css).toMatch(/\.a-icon-btn:hover:not\(:disabled\)\s*\{\s*color:\s*var\(--w-info\)/)
-    expect(css).toMatch(/\.a-icon-btn:active:not\(:disabled\),\s*\.a-icon-btn:focus-visible\s*\{\s*color:\s*var\(--w-info\);\s*outline:\s*none/)
+    expect(css).toMatch(/\.a-icon-btn:active:not\(:disabled\),\s*\.a-icon-btn:focus-visible\s*\{\s*color:\s*var\(--w-info\);\s*\}/)
+    // On keyboard focus the button keeps the ring of every control (.a-app :focus-visible in src/ui/ui.css): the change of colour
+    // alone is 1.25:1 against the grey (WCAG 2.4.7). e2e/focus.spec.js measures the ring in the browser.
+    expect(css, 'no rule takes the ring away from an icon button').not.toMatch(/\.a-icon-btn[^{]*:focus-visible[^{]*\{[^}]*outline:\s*none/)
   })
 })
 
