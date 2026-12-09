@@ -25,7 +25,9 @@
 # the quota on changes that nobody asked an AI to read. An AI review is advice and never a gate (ADR 0003), so this
 # workflow is not a required check and is not listed in .github/rulesets/. The review reads the "Code Review Rules" of
 # AGENTS.md and posts one comment. It changes nothing: in the action's automation mode (a `prompt`) Claude has only the
-# tools listed below, and the edit tools are denied as well. The action's interactive mode (use_sticky_comment,
+# tools listed below, and the edit tools are denied as well. That holds because claude_args sets --permission-mode
+# default: since v1.0.273 the action starts a session in auto mode, where a tool call that no allow rule covers can still
+# run and a `prompt` run may edit files (tests/agent-loop-rules.test.js pins the mode). The action's interactive mode (use_sticky_comment,
 # track_progress) is not used: it adds git commit and push tools by default, which a review must not have. The price is
 # one new comment per run, and a run happens at most when the pull request opens, is marked ready, or is labelled.
 #
@@ -84,7 +86,7 @@ jobs:
       id-token: write
     steps:
       - name: Harden the runner (audit only for now)
-        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
 
@@ -94,7 +96,7 @@ jobs:
           persist-credentials: false
 
       - name: Claude reviews the pull request
-        uses: anthropics/claude-code-action@8041f1d17e0e7d2f2cfe35002962e9f26237c0bb # v1.0.263
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
         with:
           # The owner's Pro or Max subscription, made by `claude setup-token`. Never an API key: the project pays for none.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -132,5 +134,6 @@ jobs:
           claude_args: |
             --model claude-sonnet-5-5
             --max-turns 15
+            --permission-mode default
             --allowedTools "Read,Glob,Grep,Bash(git diff *),Bash(git log *),Bash(git show origin/${{ github.event.pull_request.base.ref }}:AGENTS.md),Bash(gh pr view *),Bash(gh pr diff *),Bash(gh pr comment *)"
             --disallowedTools "Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Bash(curl *),Bash(wget *),Bash(gh pr merge *),Bash(gh pr create *),Bash(gh api *),Bash(vercel *),Bash(git push --force *),Bash(git push -f *),Bash(git * --output*)"

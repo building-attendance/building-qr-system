@@ -235,7 +235,7 @@ export default function SettingsView({ admin }) {
   const toggle = async (a) => {
     if (a.is_active) {
       const ok = await confirm({
-        title: `להסיר את הגישה של ${a.name || a.email}?`,
+        title: <>להסיר את הגישה של <bdi>{a.name || a.email}</bdi>?</>,
         body: 'הוא ינותק מיד ולא יוכל להיכנס לניהול. אפשר להחזיר את הגישה בכל עת.',
         confirmLabel: 'הסרת גישה', danger: true,
       })
@@ -247,7 +247,7 @@ export default function SettingsView({ admin }) {
   // Deleting takes the person off the list for good (you cannot delete yourself); removing access only shuts them out.
   const deleteMember = async (a) => {
     const ok = await confirm({
-      title: `למחוק את ${a.name || a.email} מרשימת מנהלי המערכת?`,
+      title: <>למחוק את <bdi>{a.name || a.email}</bdi> מרשימת מנהלי המערכת?</>,
       body: 'הכתובת נמחקת מהרשימה והחשבון מתנתק מיד. אפשר להוסיף את אותה כתובת שוב בכל עת. כדי רק לעצור את הכניסה, אפשר להסיר גישה במקום.',
       confirmLabel: 'מחיקת מנהל המערכת', danger: true,
     })
@@ -310,7 +310,7 @@ export default function SettingsView({ admin }) {
                     )}
                   </div>
                   <div className="a-meta"><Badge tone={a.is_active ? 'ok' : 'neutral'}>{a.is_active ? 'פעיל' : 'הוסר'}</Badge></div>
-                  <dl className="a-facts a-facts--tiles"><div><dt>כניסה אחרונה</dt><dd>{a.last_login_at ? formatDateTime(a.last_login_at) : 'עוד לא נכנס'}</dd></div></dl>
+                  <dl className="a-facts a-facts--tiles"><div><dt>כניסה אחרונה</dt><dd>{a.last_login_at ? <span className="a-stamp">{formatDateTime(a.last_login_at)}</span> : 'עוד לא נכנס'}</dd></div></dl>
                 </article>
               )
             })}

@@ -5,7 +5,7 @@ import { useLoad, LOAD_KEY, SERVICE_TYPES, serviceLabel } from '../hooks.js'
 import { Modal, Field, Badge, Switch, EmptyState, Spinner, IconButton, AddButton, Menu, useToast, useConfirm, useAction, useDirty } from '../ui.jsx'
 import { downloadDataUrl, safeFileName, useQrImage } from '../qr.js'
 import PrintSheet from '../PrintSheet.jsx'
-import { IconPlus, IconEdit, IconQr, IconPrinter, IconDownload, IconCopy, IconRefresh, IconLocate, IconPin, IconAlert, IconTrash, IconBan, IconCheck } from '../icons.jsx'
+import { IconEdit, IconQr, IconPrinter, IconDownload, IconCopy, IconRefresh, IconLocate, IconPin, IconAlert, IconTrash, IconBan, IconCheck } from '../icons.jsx'
 import { GPS_MODE_LABELS } from '../auditLabels.js'
 import {
   GPS_MODE_REQUIRED,
@@ -24,20 +24,16 @@ const fromPoint = (p) => ({
 
 /* ------------------------------------------------------------------ map */
 
-/** The map's space while the map downloads: the app's loading look, as high as the map and with its hint, so that the form does not jump. */
-function MapLoading({ hint }) {
-  return (
-    <div>
-      <div className="a-map" style={{ display: 'grid', placeItems: 'center' }}><Spinner label="טוען את המפה…" /></div>
-      {hint && <p className="w-small" style={{ marginBlockStart: 'var(--w-space-1-5)' }}>{hint}</p>}
-    </div>
-  )
-}
+/**
+ * The space of the map and its "my location now" button while the map downloads: the app's loading look, as high as both, so that the
+ * form does not jump. Its hint is above it, in the form.
+ */
+const MapLoading = () => <div className="a-map a-map--loading"><Spinner label="טוען את המפה…" /></div>
 
 /**
- * The map's place when its download failed. The form still works without it (the coordinates can be typed, or taken from "my
- * location"). Trying again means loading the page again: a browser keeps the failure of a module's download for as long as the
- * page is open (Chromium and WebKit do not ask the server again, measured on 14/10/2026). A reload loses what was typed, so a form
+ * The map's place when its download failed. The form still works without it: the coordinates can be typed ("my location now" is in
+ * the map's file, which travels with Leaflet, to keep the committee chunk small). Trying again means loading the page again: a
+ * browser keeps the failure of a module's download for as long as the page is open (Chromium and WebKit do not ask the server again, measured on 14/10/2026). A reload loses what was typed, so a form
  * with unsaved changes asks first, in the words of the dialog's own question (F4).
  */
 function MapFailed({ dirty }) {
@@ -75,17 +71,11 @@ const LoadedMap = lazy(() => import('../MapPicker.jsx').catch(() => ({ default: 
  * The map of the point form: the props of src/admin/MapPicker.jsx, and `dirty` (the form holds unsaved changes) for MapFailed. While
  * the map downloads, the app's loading look stands in its place; the rest of the form works meanwhile.
  */
-function MapPicker(props) {
-  return (
-    <Suspense fallback={<MapLoading hint={props.hint} />}>
-      <LoadedMap {...props} />
-    </Suspense>
-  )
-}
+const MapPicker = (props) => <Suspense fallback={<MapLoading />}><LoadedMap {...props} /></Suspense>
 
 /* ------------------------------------------------------------ edit form */
 
-function PointForm({ point, providers, onClose, onSaved }) {
+function PointForm({ point, points, providers, onClose, onSaved }) {
   const toast = useToast()
   const [form, setForm] = useState(point ? fromPoint(point) : EMPTY)
   const [errors, setErrors] = useState({})
@@ -105,15 +95,6 @@ function PointForm({ point, providers, onClose, onSaved }) {
   // The demo account may scan every point, so it has no place in a per-point list.
   const assignable = providers.filter((p) => !p.is_demo)
   const hasDemo = assignable.length !== providers.length
-
-  const locate = () => {
-    if (!navigator.geolocation) return toast.error('הדפדפן לא תומך במיקום.')
-    navigator.geolocation.getCurrentPosition(
-      (p) => { set('lat', +p.coords.latitude.toFixed(6)); set('lng', +p.coords.longitude.toFixed(6)) },
-      () => toast.error('לא הצלחנו לקבל את המיקום שלכם. אשרו גישה למיקום או סמנו במפה.'),
-      { enableHighAccuracy: true, timeout: 10_000 },
-    )
-  }
 
   const submit = async (e) => {
     e.preventDefault()
@@ -149,7 +130,7 @@ function PointForm({ point, providers, onClose, onSaved }) {
 
   return (
     <Modal
-      title={point ? `עריכת נקודה: ${point.name}` : 'נקודה חדשה'}
+      title={point ? <>עריכת נקודה: <bdi>{point.name}</bdi></> : 'נקודה חדשה'}
       onClose={onClose}
       dirty={dirty}
       busy={busy}
@@ -174,10 +155,12 @@ function PointForm({ point, providers, onClose, onSaved }) {
           </select>
         </Field>
 
+        {/* The hint comes before the map (and its "my location now" button), so that a phone shows it first, while the map loads too.
+            A pin moves only on purpose (D13): a click on the map places one only where there is none. */}
+        <p className="w-small">{Number.isFinite(lat) && Number.isFinite(lng) ? 'כדי להזיז את הסיכה, גררו אותה.' : 'לחצו על המפה כדי לסמן איפה הנקודה.'} העיגול הוא הרדיוס שבו נחשבת נוכחות.</p>
         <MapPicker
-          lat={lat} lng={lng} radius={radius}
+          lat={lat} lng={lng} radius={radius} points={points} toast={toast} icon={IconLocate}
           onPick={(p) => { set('lat', +p.lat.toFixed(6)); set('lng', +p.lng.toFixed(6)) }}
-          hint="לחצו על המפה כדי לסמן איפה הנקודה. העיגול הוא הרדיוס שבו נחשבת נוכחות."
           dirty={dirty}
         />
         {point && point.gps_mode !== GPS_MODE_REQUIRED && <p className="w-small">בשמירה הנקודה תעבור לבדיקת מיקום חובה.</p>}
@@ -188,16 +171,9 @@ function PointForm({ point, providers, onClose, onSaved }) {
           <Field label="קו אורך" error={errors.lng}>
             <input className="a-input" dir="ltr" inputMode="decimal" value={form.lng} onChange={(e) => set('lng', e.target.value)} />
           </Field>
-        </div>
-        <div className="a-form-row">
           <Field label="רדיוס (מטרים)" error={errors.radius_m}>
             <input className="a-input" dir="ltr" inputMode="numeric" value={form.radius_m} onChange={(e) => set('radius_m', e.target.value)} />
           </Field>
-          <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-            <button type="button" className="w-btn w-btn--quiet w-btn--small" onClick={locate} style={{ width: '100%' }}>
-              <IconLocate size={20} />המיקום שלי כעת
-            </button>
-          </div>
         </div>
 
         <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
@@ -254,7 +230,7 @@ function QrDialog({ point, onClose, onPrint, onChanged }) {
   }
 
   return (
-    <Modal title={`QR: ${point.name}`} onClose={onClose} size="sm"
+    <Modal title={<>QR: <bdi>{point.name}</bdi></>} onClose={onClose} size="sm"
       footer={<button className="w-btn w-btn--quiet w-btn--small" onClick={onClose}>סגירה</button>}>
       {local && (
         <div className="w-banner w-banner--warn" role="alert">
@@ -339,7 +315,7 @@ export default function PointsView() {
       ? 'לא נרשמו בה נוכחויות.'
       : `${p.scan_count === 1 ? 'הנוכחות היחידה שנרשמה בה נשארת' : `${p.scan_count} הנוכחויות שנרשמו בה נשארות`} בהיסטוריה, עם שם הנקודה.`
     const ok = await confirm({
-      title: `למחוק את "${p.name}"?`,
+      title: <>למחוק את "<bdi>{p.name}</bdi>"?</>,
       body: `${kept} הנקודה נמחקת לצמיתות וקוד ה-QR שלה יפסיק לעבוד. כדי רק להפסיק לקבל בה סריקות, אפשר לסמן אותה כלא פעילה בעריכה.`,
       confirmLabel: 'מחיקת הנקודה', danger: true,
     })
@@ -350,7 +326,7 @@ export default function PointsView() {
   const toggleActive = async (p) => {
     if (p.is_active) {
       const ok = await confirm({
-        title: `להשבית את "${p.name}"?`,
+        title: <>להשבית את "<bdi>{p.name}</bdi>"?</>,
         body: 'הנקודה תפסיק לקבל סריקות. קוד ה-QR המודפס שלה לא משתנה, וכל הנוכחויות שנרשמו בה נשמרות. אפשר להפעיל אותה שוב בכל עת.',
         confirmLabel: 'השבתה', danger: true,
       })
@@ -396,7 +372,7 @@ export default function PointsView() {
       )}
       {empty && (
         <EmptyState icon={IconPin} title="עוד אין נקודות"
-          action={<button className="w-btn w-btn--small" onClick={() => setEditing('new')}><IconPlus size={20} />הוסיפו את הנקודה הראשונה</button>}>
+          action={<AddButton label="הוסיפו את הנקודה הראשונה" onClick={() => setEditing('new')} />}>
           לכל מקום שצריך לבדוק בו נוכחות (לובי, חדר מדרגות, גינה) מגדירים נקודה ומדפיסים לה שלט QR.
         </EmptyState>
       )}
@@ -444,6 +420,7 @@ export default function PointsView() {
       {editing && (
         <PointForm
           point={editing === 'new' ? null : editing}
+          points={list}
           providers={providers.data?.providers ?? []}
           onClose={() => setEditing(null)}
           onSaved={(saved, created) => { setEditing(null); points.reload(); if (created) setQrFor(saved) }}

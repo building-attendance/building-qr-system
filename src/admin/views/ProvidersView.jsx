@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { adminApi, errorText, copyText, providerDevices } from '../api.js'
 import { useLoad, LOAD_KEY, SERVICE_TYPES, serviceLabel, formatDateTime } from '../hooks.js'
 import { Modal, Field, Badge, Switch, EmptyState, Spinner, AddButton, Menu, useToast, useConfirm, useAction, useDirty } from '../ui.jsx'
-import { IconPlus, IconEdit, IconLockPlus, IconDevice, IconBan, IconCheck, IconCopy, IconRefresh, IconUsers, IconAlert, IconTrash } from '../icons.jsx'
+import { IconEdit, IconLockPlus, IconDevice, IconBan, IconCheck, IconCopy, IconRefresh, IconUsers, IconAlert, IconTrash } from '../icons.jsx'
 import { generatePassword } from '../password.js'
 import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH, NAME_MAX_LENGTH } from '../../../shared/contract.js'
 
@@ -66,7 +66,7 @@ function ProviderForm({ provider, onClose, onSaved }) {
 
   return (
     <Modal
-      title={provider ? `עריכה: ${provider.contact_name || provider.company}` : 'נותן שירות חדש'}
+      title={provider ? <>עריכה: <bdi>{provider.contact_name || provider.company}</bdi></> : 'נותן שירות חדש'}
       onClose={onClose}
       dirty={dirty}
       busy={busy}
@@ -119,7 +119,7 @@ function PasswordDialog({ provider, onClose, onSaved }) {
     if (res) onSaved(res.provider, password)
   }
   return (
-    <Modal title={`סיסמה חדשה: ${provider.contact_name || provider.company}`} onClose={onClose} dirty={dirty} busy={busy} size="sm"
+    <Modal title={<>סיסמה חדשה: <bdi>{provider.contact_name || provider.company}</bdi></>} onClose={onClose} dirty={dirty} busy={busy} size="sm"
       footer={(
         <>
           <button type="button" className="w-btn w-btn--quiet w-btn--small" onClick={onClose} disabled={busy}>ביטול</button>
@@ -191,7 +191,7 @@ function PhonesDialog({ provider, busy, onClose, onRevokeAll }) {
   const none = devices.status === 'ready' && list.length === 0
   return (
     <Modal
-      title={`מכשירים: ${provider.contact_name || provider.company}`}
+      title={<>מכשירים: <bdi>{provider.contact_name || provider.company}</bdi></>}
       onClose={onClose}
       // Signing everyone out must stay possible when the list could not be loaded: it is what the committee does for a lost phone.
       footer={none ? null : <button type="button" className="w-btn w-btn--quiet w-btn--small" onClick={onRevokeAll} disabled={busy}>ניתוק כל המכשירים</button>}
@@ -224,7 +224,7 @@ export default function ProvidersView() {
   const toggleActive = async (p) => {
     if (p.is_active) {
       const ok = await confirm({
-        title: `להשבית את ${p.contact_name || p.company}?`,
+        title: <>להשבית את <bdi>{p.contact_name || p.company}</bdi>?</>,
         body: 'העובד ינותק מכל המכשירים ולא יוכל להיכנס. כל הנוכחויות שלו נשמרות, ואפשר להפעיל אותו שוב בכל עת.',
         confirmLabel: 'השבתה', danger: true,
       })
@@ -240,7 +240,7 @@ export default function ProvidersView() {
       ? 'לא נרשמו נוכחויות תחת השם הזה.'
       : `${p.scan_count === 1 ? 'הנוכחות היחידה שנרשמה נשארת' : `${p.scan_count} הנוכחויות שנרשמו נשארות`} בהיסטוריה, תחת השם הזה.`
     const ok = await confirm({
-      title: `למחוק את ${name}?`,
+      title: <>למחוק את <bdi>{name}</bdi>?</>,
       body: `${kept} המחיקה היא לצמיתות: כל המכשירים המחוברים מתנתקים, והשם יוסר גם מהרשימות של מי שמורשה לסרוק בכל נקודה. כדי רק למנוע כניסה, אפשר להשבית במקום.`,
       confirmLabel: 'מחיקת נותן השירות', danger: true,
     })
@@ -251,7 +251,7 @@ export default function ProvidersView() {
   const revokeDevices = async (p) => {
     const ok = await confirm({
       title: 'לנתק את כל המכשירים?',
-      body: `${p.contact_name || p.company} יצטרך להיכנס שוב עם הסיסמה בכל טלפון. מתאים למכשיר שאבד.`,
+      body: <><bdi>{p.contact_name || p.company}</bdi> יצטרך להיכנס שוב עם הסיסמה בכל טלפון. מתאים למכשיר שאבד.</>,
       confirmLabel: 'ניתוק', danger: true,
     })
     const done = ok && Boolean(await run(() => adminApi(`/providers/${p.id}/revoke-devices`, { method: 'POST' }), 'המכשירים נותקו'))
@@ -275,7 +275,7 @@ export default function ProvidersView() {
       )}
       {empty && (
         <EmptyState icon={IconUsers} title="עוד אין נותני שירות"
-          action={<button className="w-btn w-btn--small" onClick={() => setEditing('new')}><IconPlus size={20} />הוסיפו נותן שירות</button>}>
+          action={<AddButton label="הוסיפו נותן שירות" onClick={() => setEditing('new')} />}>
           הוסיפו את חברת הניקיון והגנן, והגדירו לכל אחד סיסמה אישית.
         </EmptyState>
       )}
@@ -289,8 +289,8 @@ export default function ProvidersView() {
                 <div className="a-card__id">
                   <span className="a-card__icon a-card__icon--round" style={markTint(p)} aria-hidden="true">{[...name][0].toUpperCase()}</span>
                   <div>
-                    <h2 className="a-card__title">{name}</h2>
-                    {p.contact_name && <p className="a-card__sub">{p.company}</p>}
+                    <h2 className="a-card__title"><bdi>{name}</bdi></h2>
+                    {p.contact_name && <p className="a-card__sub"><bdi>{p.company}</bdi></p>}
                   </div>
                 </div>
                 <div className="a-card__tools">

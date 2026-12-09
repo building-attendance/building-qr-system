@@ -194,7 +194,7 @@ function WorkerShell({ session, setSession, building }) {
     } else if (pointState.point?.is_active === false) {
       stripCodeFromUrl()
       setCode(null)
-      setResult({ kind: 'error', code: SCAN_ERROR_POINT_INACTIVE })
+      setResult({ kind: 'error', code: SCAN_ERROR_POINT_INACTIVE, point: pointState.point }) // its screen names the point
       setView('result')
     } else {
       runCheckIn(code)

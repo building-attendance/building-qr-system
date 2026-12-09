@@ -20,7 +20,7 @@
   --w-success-bg: #12352a;
   --w-warn: #ffc58a;
   --w-warn-bg: #3a2410;
-  /* The solid amber of the status circle of a result screen that is neither good nor refused (saved on the phone, the position is needed),
+  /* The solid amber of the status circle of a result screen that is neither good nor refused (saved on the phone),
      with --w-on-primary on it (tests/contrast.test.js). Its own token because --w-warn is also text and the icon of a banner: in the light theme
      the circle is the brighter amber of the design canvas (#B4530A, 5.0:1 with white), which is too close to 4.5:1 to be text on the peach tint.
      In the dark theme it is the same colour as --w-warn. */
@@ -183,8 +183,9 @@
 .w-theme--bare, .w-lang, .w-admin-entry { width: 44px; height: 44px; border-radius: var(--w-radius-sm); }
 @media (hover: hover) { .w-theme--bare:hover, .w-lang:hover, .w-admin-entry:hover { color: var(--w-info); } }
 .w-theme--bare:active, .w-lang:active, .w-admin-entry:active { color: var(--w-info); }
-/* No frame around the two icons, even while their list is open or on keyboard focus: the icon itself turns violet. */
-.w-theme--bare:has(select:focus-visible), .w-lang:has(select:focus-visible) { color: var(--w-info); outline: none; }
+/* No frame around the two icons while their list is open, but on keyboard focus the label shows the ring of every control (the select inside
+   it is invisible and clipped by the label, so its own ring would never show); the icon turns violet as well. */
+.w-theme--bare:has(select:focus-visible), .w-lang:has(select:focus-visible) { color: var(--w-info); outline: 3px solid var(--w-focus); outline-offset: 2px; }
 /* On the provider's bar the two pickers are round white buttons with a soft shadow (the design canvas). The committee's own bar keeps the
    bare icons: only the pickers inside .w-topbar take this. */
 .w-topbar .w-theme--bare, .w-topbar .w-lang, .w-admin-entry { background: var(--w-surface); box-shadow: var(--w-shadow); border-radius: var(--w-radius-pill); }
@@ -339,7 +340,8 @@ a.w-link { display: inline-flex; align-items: center; text-align: center; }
    side in Hebrew and Arabic: there the room for it is kept at the start of the field, or the first letters would run under the button. */
 [dir='rtl'] .w-input { padding-inline: var(--w-layout-eye-width) var(--w-space-4); }
 .w-input:focus { outline: none; border-color: var(--w-focus); box-shadow: 0 0 0 4px var(--w-focus-ring); }
-.w-input--error { border-color: var(--w-danger); }
+/* With :focus too, after .w-input:focus: the focus goes back to a field in error (a failed sign-in), and its edge stays red; the ring stays. */
+.w-input--error, .w-input--error:focus { border-color: var(--w-danger); }
 .w-eye {
   position: absolute; inset-block: 0; inset-inline-end: 0; width: var(--w-layout-eye-width); display: grid; place-items: center;
   background: none; border: 0; cursor: pointer; color: var(--w-text-2); border-radius: var(--w-radius-lg);
@@ -352,14 +354,16 @@ a.w-link { display: inline-flex; align-items: center; text-align: center; }
 
 /* ----- pending / today ----- */
 .w-visits { list-style: none; margin: 0; padding: 0; }
-/* A visit: the time in a pill, the point, and a chip with its state (recorded, or waiting to be sent). In a narrow phone the chip wraps
-   under the point instead of squeezing it. */
-.w-visit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--w-space-1-5) var(--w-space-3); min-height: 52px; }
+/* A visit: the time in a pill at the top of the row, and beside it one column: the point, and under it, always, the chip with its state
+   (recorded, or waiting to be sent). With the chip in the same row the point got a column of one word in Hebrew and Arabic (their chips are
+   the widest, and the name was held to 6em); a column of its own gives the name all the width that the time leaves. */
+.w-visit { display: flex; align-items: flex-start; gap: var(--w-space-3); min-height: 52px; }
 .w-visit__time {
-  flex: none; min-width: 62px; height: 36px; padding-inline: var(--w-space-2-5); display: grid; place-items: center; border-radius: var(--w-radius-pill);
+  flex: none; align-self: flex-start; min-width: 62px; height: 36px; padding-inline: var(--w-space-2-5); display: grid; place-items: center; border-radius: var(--w-radius-pill);
   background: var(--w-bg); font-variant-numeric: tabular-nums; font-weight: var(--w-weight-semibold); direction: ltr;
 }
-.w-visit__point { flex: 1 1 6em; min-width: 0; font-weight: var(--w-weight-medium); overflow-wrap: anywhere; }
+.w-visit__main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--w-space-1-5); }
+.w-visit__point { max-width: 100%; font-weight: var(--w-weight-medium); overflow-wrap: anywhere; }
 .w-tag { font-size: var(--w-font-xs); font-weight: var(--w-weight-medium); padding: var(--w-space-1-5) var(--w-space-3); border-radius: var(--w-radius-pill); background: var(--w-tint-peach); color: var(--w-tint-peach-ink); }
 .w-tag--ok { background: var(--w-tint-mint); color: var(--w-tint-mint-ink); }
 .w-section-title { font-size: var(--w-font-xl); font-weight: var(--w-weight-semibold); margin-block-end: var(--w-space-2); }
@@ -416,6 +420,9 @@ a.w-link { display: inline-flex; align-items: center; text-align: center; }
 /* The text of a chip is an element of its own, so that it can shrink below its longest line: the same WebKit case as .w-result__body (the
    names are in isolates), and text that sits straight in a flex box is an anonymous item, which a rule cannot reach. */
 .w-chip > span { min-width: 0; }
+/* The "signed in as" chip stops at two lines for the eye, as the building's address does (.w-brand--address): a long name took seven lines and
+   pushed the main button of the screen below a 390 x 844 phone. Cut by CSS only, so the whole text stays in the page for a screen reader. */
+.w-chip__clamp { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .w-verified { display: inline-flex; align-items: center; gap: var(--w-space-1-5); max-width: 100%; padding: var(--w-space-2) var(--w-space-3-5); border-radius: var(--w-radius-3xl); background: var(--w-tint-mint); color: var(--w-tint-mint-ink); font-size: var(--w-font-md); font-weight: var(--w-weight-medium); overflow-wrap: anywhere; }
 .w-verified svg { flex: none; }
 /* "No signal", at the end of the line above the outcome of a visit that was saved on the phone. */

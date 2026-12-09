@@ -257,7 +257,8 @@ test.describe('provider app', () => {
 
     await context.setGeolocation(FAR)
     await page.goto(`/scan?code=${POINTS.gym}`) // the gym requires the location, and this phone is 5.5 km away
-    await expect(page.getByRole('heading', { name: he['checkin.far.title'] })).toBeVisible()
+    await expect(page.getByRole('heading', { name: he['checkin.notRecorded'] })).toBeVisible()
+    await expect(page.getByText(he['checkin.far.title'])).toBeVisible()
     await shotBothThemes(page, 'provider-he-too-far')
 
     // Saved on the phone: the server cannot be reached (answered here), so the visit goes into the phone's queue. A point that does not

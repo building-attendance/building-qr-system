@@ -1,5 +1,24 @@
+import { useRef } from 'react'
 import { THEMES, useTheme } from './theme.js'
 import { translate } from '../i18n/core.js'
+
+/**
+ * The props of a picker's <select> (this one and the language picker of the provider's top bar): `onChoose(value)` is called with the choice.
+ * The select drops the focus after a choice made with a finger or the mouse, because Chromium keeps :focus-visible on a select that was
+ * clicked, and the ring that the label draws for the keyboard (ui.css) would stay round the icon until the next tap. After a choice made with
+ * the keyboard it keeps the focus: one arrow key on a closed select changes the value, and the person's place must not be lost (round 1 AL-5).
+ */
+export function usePickerProps(onChoose) {
+  const byPointer = useRef(false)
+  return {
+    onPointerDown: () => { byPointer.current = true },
+    onKeyDown: () => { byPointer.current = false },
+    onChange: (e) => {
+      onChoose(e.target.value)
+      if (byPointer.current) e.target.blur()
+    },
+  }
+}
 
 /** The committee screens are Hebrew-only: their labels come from the same dictionary as the provider app's. */
 export const HEBREW_THEME_LABELS = Object.fromEntries(['label', 'system', 'light', 'dark'].map((k) => [k, translate('he', `theme.${k}`)]))
@@ -42,8 +61,7 @@ export default function ThemeSwitch({ labels }) {
   return (
     <label className="w-theme w-theme--bare">
       <Icon size={24} />
-      {/* blur: after a choice the picker must not stay "focused", or the icon would stay violet */}
-      <select value={theme} onChange={(e) => { setTheme(e.target.value); e.target.blur() }} aria-label={labels.label}>
+      <select value={theme} {...usePickerProps(setTheme)} aria-label={labels.label}>
         {THEMES.map((value) => <option key={value} value={value}>{labels[value]}</option>)}
       </select>
     </label>

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { adminApi, errorText, copyText } from '../api.js'
 import { useLoad, LOAD_KEY, formatDateTime } from '../hooks.js'
 import { Modal, Field, Badge, EmptyState, Spinner, IconButton, AddButton, Menu, useToast, useConfirm, useAction, useDirty } from '../ui.jsx'
-import { IconPlus, IconKey, IconCopy, IconBan, IconAlert, IconInfo, IconTrash } from '../icons.jsx'
+import { IconKey, IconCopy, IconBan, IconAlert, IconInfo, IconTrash } from '../icons.jsx'
 import { KEY_NAME_MAX_LENGTH } from '../../../shared/contract.js'
 import { agentPrompt } from '../agentPrompt.js'
 
@@ -112,7 +112,7 @@ export default function AgentView() {
         <EmptyState icon={IconAlert} title="לא הצלחנו לטעון את המפתחות" action={<button className="w-btn w-btn--small" onClick={keys.reload}>נסו שוב</button>} />
       )}
       {empty && (
-        <EmptyState icon={IconKey} title="עוד אין מפתחות" action={<button className="w-btn w-btn--small" onClick={() => setCreating(true)}><IconPlus size={20} />יצירת מפתח</button>}>
+        <EmptyState icon={IconKey} title="עוד אין מפתחות" action={<AddButton label="יצירת מפתח" onClick={() => setCreating(true)} />}>
           צרו מפתח ותנו אותו לאייג'נט שיקרא את הנתונים.
         </EmptyState>
       )}
@@ -138,8 +138,8 @@ export default function AgentView() {
             <div className="a-meta"><Badge tone={k.revoked_at ? 'neutral' : 'ok'}>{k.revoked_at ? 'בוטל' : 'פעיל'}</Badge></div>
             <dl className="a-facts a-facts--tiles">
               <div><dt>מפתח</dt><dd className="a-code">{k.key_prefix}…</dd></div>
-              <div><dt>נוצר</dt><dd>{formatDateTime(k.created_at)}</dd></div>
-              <div><dt>שימוש אחרון</dt><dd>{k.last_used_at ? formatDateTime(k.last_used_at) : 'עוד לא נעשה בו שימוש'}</dd></div>
+              <div><dt>נוצר</dt><dd><span className="a-stamp">{formatDateTime(k.created_at)}</span></dd></div>
+              <div><dt>שימוש אחרון</dt><dd>{k.last_used_at ? <span className="a-stamp">{formatDateTime(k.last_used_at)}</span> : 'עוד לא נעשה בו שימוש'}</dd></div>
               {hasUsage(k) && <><div><dt>קריאות היום</dt><dd>{k.requests_today}</dd></div><div><dt>קריאות ב-7 ימים</dt><dd>{k.requests_7d}</dd></div></>}
             </dl>
             {k.refused_30d > 0 && <p className="a-warn-line"><IconAlert size={18} />{refusedNote(k.refused_30d)}</p>}
