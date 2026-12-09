@@ -106,7 +106,10 @@ describe('performCheckIn', () => {
     const vague = { fix: { lat: 1, lng: 2, accuracy: GPS_MAX_USABLE_ACCURACY_M + 1, age_s: 0 }, reason: null }
     const nothing = { fix: null, reason: 'timeout' }
     const denied = { fix: null, reason: 'denied' }
+    // the server rounds the accuracy before it compares (server/scanLogic.js): this one is still usable there
+    const roundsToLimit = { fix: { lat: 1, lng: 2, accuracy: GPS_MAX_USABLE_ACCURACY_M + 0.4, age_s: 0 }, reason: null }
     const cases = [
+      [{ gps_mode: 'required' }, roundsToLimit, false, null],
       [{ gps_mode: 'required' }, vague, true, null],
       [{ gps_mode: 'required' }, nothing, true, 'timeout'],
       [{ gps_mode: 'required' }, denied, true, 'denied'],

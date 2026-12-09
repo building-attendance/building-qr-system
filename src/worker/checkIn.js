@@ -1,4 +1,4 @@
-import { GPS_MODE_NONE, GPS_MODE_REQUIRED, OUTCOME_REJECTED_FAR, OUTCOME_REJECTED_NO_LOCATION } from '../../shared/contract.js'
+import { GPS_MAX_USABLE_ACCURACY_M, GPS_MODE_NONE, GPS_MODE_REQUIRED, OUTCOME_REJECTED_FAR, OUTCOME_REJECTED_NO_LOCATION } from '../../shared/contract.js'
 import { isUsableFix } from './geo.js'
 
 /** @import { PublicPoint, Scan, ScanResponse } from '../../shared/types.js' */
@@ -100,10 +100,12 @@ export async function performCheckIn({ code, point, session, deps, onPhase = () 
       // the location never asked for one, so there is nothing missing to warn about.
       const located = point?.gps_mode === GPS_MODE_NONE || isUsableFix(gps)
       // refused=true: a point that the phone knows to require the location, and no position that the server can use. The server
-      // refuses it for certain (a required point always has coordinates, server/routes/admin.js), so "may refuse" would hide a lost
-      // visit. It is still saved and sent: the refusal is stored there, so the committee sees the attempt (server/scanRefusals.js).
-      // A point that the phone does not know, or an optional one, keeps "may refuse": the server may still accept it.
-      const refused = point?.gps_mode === GPS_MODE_REQUIRED && !isUsableFix(gps)
+      // refuses it when it is sent (a required point always has coordinates, server/routes/admin.js), so "may refuse" would hide a
+      // lost visit. It is still saved and sent: the server keeps it as a scan with the outcome rejected_no_location (server/scans.js),
+      // so the committee sees the attempt. The accuracy is rounded first, as the server does (evaluateGps, server/scanLogic.js), so
+      // that a reading the server can still use is never called refused. A point that the phone does not know, or an optional
+      // one, keeps "may refuse": the server may still accept it.
+      const refused = point?.gps_mode === GPS_MODE_REQUIRED && !(Math.round(gps?.accuracy) <= GPS_MAX_USABLE_ACCURACY_M)
       return { kind: 'queued', id, client_time, persisted, located, refused, locationReason }
     }
     return { kind: 'error', code: err.code }
