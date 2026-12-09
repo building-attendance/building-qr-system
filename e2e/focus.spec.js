@@ -125,9 +125,22 @@ test.describe('what the keyboard focuses on a phone is clear of the top row and 
     expect(at.bottom, `${where} is wholly above the tab bar, which starts at ${at.barTop}`).toBeLessThanOrEqual(at.barTop)
   }
 
-  async function withLongPoints(page, check) {
+  /**
+   * Makes the Points screen long and runs `check` on it. `name` is a building name that only this page is answered with (page.route: the shared
+   * building is never changed, other specs read it and run at the same time); `textScale` sets the root font size, as a person's larger text
+   * does, after the page has loaded.
+   */
+  async function withLongPoints(page, check, { name, textScale } = {}) {
     const tag = randomUUID().slice(0, 6)
     await page.setViewportSize({ width: 360, height: 640 })
+    if (name) {
+      await page.route('**/api/admin/building', async (route) => {
+        if (route.request().method() !== 'GET') return route.continue()
+        const response = await route.fetch()
+        const json = await response.json()
+        await route.fulfill({ response, json: { ...json, building: { ...json.building, name } } })
+      })
+    }
     await adminSignIn(page, 'settings') // not the Points: the app keeps the list it loaded, and the points below do not exist yet
     const made = []
     try {
@@ -140,6 +153,7 @@ test.describe('what the keyboard focuses on a phone is clear of the top row and 
       await expect(page.getByRole('heading', { level: 1, name: SCREEN_TITLES.points, exact: true })).toBeVisible()
       await expect(page.getByText(`נקודת מקלדת ${POINTS_MADE} ${tag}`)).toBeVisible()
       await expect(page.getByRole('status').filter({ hasText: 'טוען' })).toHaveCount(0)
+      if (textScale) await page.evaluate((scale) => { document.documentElement.style.fontSize = `${scale * 100}%` }, textScale)
       expect(await page.evaluate(() => document.documentElement.scrollHeight), 'the list is long enough to scroll').toBeGreaterThan(640 * 2)
       await check()
     } finally {
@@ -147,26 +161,39 @@ test.describe('what the keyboard focuses on a phone is clear of the top row and 
     }
   }
 
-  test('Shift+Tab up a long list never leaves a control under the top row', async ({ page }) => {
-    await withLongPoints(page, async () => {
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-      await page.evaluate(() => { document.activeElement?.blur() })
-      let inMain = 0
-      let lowestScroll = Infinity
-      for (let press = 1; press <= PRESSES; press++) {
-        await page.keyboard.press('Shift+Tab')
-        const at = await whereFocus(page)
-        if (!at.inMain) {
-          if (inMain > 0) break // the focus went on past the first control of the page (the row's own buttons)
-          continue // the tab bar, which the walk up starts from
-        }
-        inMain += 1
-        lowestScroll = Math.min(lowestScroll, at.scrollY)
-        expectClear(at, press)
+  /** From the end of the page, Shift+Tab up through every control of the list: each one stands clear of the top row and the tab bar. */
+  async function walkUp(page) {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await page.evaluate(() => { document.activeElement?.blur() })
+    let inMain = 0
+    let lowestScroll = Infinity
+    for (let press = 1; press <= PRESSES; press++) {
+      await page.keyboard.press('Shift+Tab')
+      const at = await whereFocus(page)
+      if (!at.inMain) {
+        if (inMain > 0) break // the focus went on past the first control of the page (the row's own buttons)
+        continue // the tab bar, which the walk up starts from
       }
-      expect(inMain, 'the walk went through the controls of the list').toBeGreaterThan(POINTS_MADE)
-      expect(lowestScroll, 'the walk came back up the page').toBeLessThan(200)
-    })
+      inMain += 1
+      lowestScroll = Math.min(lowestScroll, at.scrollY)
+      expectClear(at, press)
+    }
+    expect(inMain, 'the walk went through the controls of the list').toBeGreaterThan(POINTS_MADE)
+    expect(lowestScroll, 'the walk came back up the page').toBeLessThan(200)
+  }
+
+  test('Shift+Tab up a long list never leaves a control under the top row', async ({ page }) => {
+    await withLongPoints(page, () => walkUp(page))
+  })
+
+  // The row is as tall as its text, which grows with the text size (rem), and its name stops at two lines. With the one-line seed name the account
+  // button (44px) sets its height, so only a long name shows the room that the margin must have. The name is 80 characters, the most the API takes.
+  test('Shift+Tab up a long list clears a top row of two lines of the name at a larger text size', async ({ page }) => {
+    await withLongPoints(page, async () => {
+      const row = await page.locator('.a-top').evaluate((el) => el.getBoundingClientRect().height)
+      expect(row, 'the row is taller than the margin of the default text size (98 + 12px), so the name is two lines and the text is larger').toBeGreaterThan(110)
+      await walkUp(page)
+    }, { name: 'ש'.repeat(80), textScale: 1.25 })
   })
 
   test('Tab down a long list never leaves a control under the tab bar', async ({ page }) => {
