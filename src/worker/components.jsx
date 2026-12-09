@@ -3,7 +3,6 @@ import { useI18n } from '../i18n/index.jsx'
 import { api } from '../api/client.js'
 import { applyUpdate, isUpdateReady, subscribeUpdate } from './update.js'
 import { errorMessageKey, isKnownError } from './errors.js'
-import { providerLabel } from './checkIn.js'
 import { isSession } from './session.js'
 import { tutorialUrl } from './tutorial.js'
 import { DEVICE_LABEL_MAX_LENGTH } from '../../shared/contract.js'
@@ -411,6 +410,7 @@ export function ResultView({ result, pointName, provider, onDone, onRetry }) {
   }, [result])
 
   const point = result.scan?.point_name || pointName || ''
+  const asUser = t('checkin.asUser').split('{name}')
   let v
   switch (result.kind) {
     case 'success':
@@ -486,7 +486,17 @@ export function ResultView({ result, pointName, provider, onDone, onRetry }) {
           {/* The point on every outcome that knows it: after a refusal too, the person needs to know where it was. */}
           {point && <span className="w-chip w-chip--point"><IconPin size={18} /><span><bdi>{point}</bdi></span></span>}
           {/* On every outcome: on a shared phone, or after a refusal, the first question is "who am I signed in as?" */}
-          {provider && <span className="w-chip"><IconUser size={18} /><span className="w-chip__clamp">{t('checkin.asUser', { name: providerLabel(provider) })}</span></span>}
+          {/* The label is the template cut at {name}, so that the name sits in a box of its own (dir="auto": its ellipsis is at its own end), and the
+              company in another, on its own line. A provider with no contact name shows the company alone, in the name's box. */}
+          {provider && (
+            <span className="w-chip">
+              <IconUser size={18} />
+              <span>
+                {asUser[0]}<bdi dir="auto" className="w-chip__clamp">{provider.contact_name || provider.company}</bdi>{asUser[1]}
+                {provider.contact_name && <bdi dir="auto" className="w-chip__clamp">{provider.company}</bdi>}
+              </span>
+            </span>
+          )}
         </div>
         {v.verified != null && <span className="w-verified"><IconCheck size={16} />{t('checkin.verified', { distance: distance(v.verified) })}</span>}
       </div>
