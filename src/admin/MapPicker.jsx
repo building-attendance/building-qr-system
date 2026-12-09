@@ -7,8 +7,6 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css' // comes with this file's own chunk (the provider app never loads it)
 import { POINT_RADIUS_DEFAULT_M } from '../../shared/contract.js'
 import { mapOptions, startView, PIN_ZOOM } from './mapView.js'
-import { useToast } from './ui.jsx'
-import { IconLocate } from './icons.jsx'
 
 // The app's own pin, drawn by the page (no picture to fetch or bundle): its colours come from the theme by class (.a-map-pin in
 // admin.css), because the Content-Security-Policy refuses a style attribute in HTML text. The box is a 44 px touch target (T1 of
@@ -26,10 +24,11 @@ const PIN = L.divIcon({
  * only when the point has none; once there is a pin, it moves by a drag of the pin itself, or by the coordinates and "my
  * location now" above the map. The map is created once and updated in place: typing in a coordinate field does not snap the view
  * back or cancel the person's panning. `points` are the building's points, for the first view of a point with no pin.
- * "My location now" lives here and not in the form, so that its code travels in this lazy file and not in the committee chunk.
+ * "My location now" lives here and not in the form, so that its code travels in this lazy file and not in the committee chunk. The
+ * form hands it the toasts and the icon: this file imports nothing of the committee chunk, because a module of that chunk imported
+ * here makes the build wrap the committee app's namespace, which costs the provider app's entry about 200 bytes (measured).
  */
-export default function MapPicker({ lat, lng, radius, onPick, points }) {
-  const toast = useToast()
+export default function MapPicker({ lat, lng, radius, onPick, points, toast, icon }) {
   const box = useRef(null)
   const state = useRef({})
   const pick = useRef(onPick)
@@ -93,7 +92,7 @@ export default function MapPicker({ lat, lng, radius, onPick, points }) {
 
   return (
     <>
-      <button type="button" className="w-btn w-btn--quiet w-btn--small" onClick={locate}><IconLocate size={20} />המיקום שלי כעת</button>
+      <button type="button" className="w-btn w-btn--quiet w-btn--small" onClick={locate}>{icon}המיקום שלי כעת</button>
       <div className="a-map" ref={box} role="application" aria-label="מפה לסימון מיקום הנקודה" />
     </>
   )
