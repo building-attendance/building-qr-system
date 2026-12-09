@@ -420,9 +420,14 @@ a.w-link { display: inline-flex; align-items: center; text-align: center; }
 /* The text of a chip is an element of its own, so that it can shrink below its longest line: the same WebKit case as .w-result__body (the
    names are in isolates), and text that sits straight in a flex box is an anonymous item, which a rule cannot reach. */
 .w-chip > span { min-width: 0; }
-/* The "signed in as" chip stops at two lines for the eye, as the building's address does (.w-brand--address): a long name took seven lines and
-   pushed the main button of the screen below a 390 x 844 phone. Cut by CSS only, so the whole text stays in the page for a screen reader. */
-.w-chip__clamp { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+/* The "signed in as" chip is two lines, as it was when it was one clamped string: the label and the name side by side (a grid of two columns,
+   the label at the start side and never cut, the name in the rest), then the company on a line of its own. The name and the company are boxes
+   of their own that stop after one line at their own end, by a clamp, a cut at the bottom (a long name took seven lines and pushed the main
+   button of the screen below a 390 x 844 phone). `word-break: break-all` lets the one visible line fill its column (a clamp keeps only whole words,
+   which left a gap beside the label). Cut by CSS only, so the whole text stays in the page for a screen reader. */
+.w-chip__who { display: grid; grid-template-columns: auto minmax(0, auto); justify-content: center; column-gap: var(--w-space-1); }
+.w-chip__clamp { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; word-break: break-all; }
+.w-chip__clamp + .w-chip__clamp { grid-column: 1 / -1; }
 .w-verified { display: inline-flex; align-items: center; gap: var(--w-space-1-5); max-width: 100%; padding: var(--w-space-2) var(--w-space-3-5); border-radius: var(--w-radius-3xl); background: var(--w-tint-mint); color: var(--w-tint-mint-ink); font-size: var(--w-font-md); font-weight: var(--w-weight-medium); overflow-wrap: anywhere; }
 .w-verified svg { flex: none; }
 /* "No signal", at the end of the line above the outcome of a visit that was saved on the phone. */

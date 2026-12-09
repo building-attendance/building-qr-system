@@ -174,7 +174,7 @@ test.afterAll(async () => {
  *     provider app (`.w-brand--address`, src/ui/ui.css), and the texts that the owner chose to clamp on 16/10/2026 (`.a-clamp-2`:
  *     the description of a point, the provider's name in a row of the History, what an entry of the audit log says and who did
  *     it, and, from 17/10/2026, each name on the tile of a point that says who scans there), and the "signed in as" chip of a result
- *     screen of the provider app (`.w-chip__clamp`, src/ui/ui.css: a long name stopped at two lines, 09/12/2026). They are reported as
+ *     screen of the provider app (`.w-chip__clamp`, src/ui/ui.css: the name and the company, each stopped at one line, 09/12/2026). They are reported as
  *     `designed`, not as a finding, but only for a line that is cut at the bottom (the clamp): a cut at the side of such a box is not
  *     the design, and is a finding like any other. Any other box that hides a line is a finding.
  * The ellipsis of a tab label (`.a-nav-label`) is NOT left out: admin.css says it "should never show".

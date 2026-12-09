@@ -265,13 +265,13 @@ describe('ResultView', () => {
   it('confirms a check-in and says who is signed in', () => {
     show(success)
     expect(screen.getByRole('heading', { name: he['checkin.success.title'] })).toBeTruthy()
-    expect(screen.getByText(/משתמש:/).textContent).toContain(`${ploni.contact_name} · ניקיון`)
+    expect(screen.getByText(/משתמש:/).parentElement.textContent).toContain(`${ploni.contact_name} ניקיון`)
     expect(screen.getByRole('button', { name: he['checkin.done'] })).toBeTruthy()
   })
 
   it('says who is signed in on a refusal too, which is when it matters most', () => {
     show({ kind: 'error', code: 'not_assigned' })
-    expect(screen.getByText(/משתמש:/).textContent).toContain(`${ploni.contact_name} · ניקיון`)
+    expect(screen.getByText(/משתמש:/).parentElement.textContent).toContain(`${ploni.contact_name} ניקיון`)
   })
 
   it('titles each known refusal "not recorded", gives its own message under it, and no retry button (trying again cannot help)', () => {
@@ -426,6 +426,35 @@ describe('ResultView, the recorded check-in', () => {
     expect(screen.getByText('01/10/2026')).toBeTruthy()
     expect(screen.getByText('לובי')).toBeTruthy()
     expect(screen.getByText(/משתמש:/).closest('.w-chip')).toBeTruthy()
+  })
+
+  it('the "signed in as" chip: the label outside, the name in a box of its own, the company in another on its own line, each with dir="auto", in he and en', () => {
+    const provider = { id: 'p1', contact_name: 'John Example', company: 'Cleaning Co' }
+    for (const code of ['he', 'en']) {
+      window.localStorage.setItem(LANG_STORAGE_KEY, code)
+      const [label] = DICTS[code]['checkin.asUser'].split('{name}')
+      withI18n(<ResultView result={{ kind: 'success', scan: scan() }} pointName="לובי" provider={provider} onDone={() => {}} onRetry={() => {}} />)
+      const boxes = [...document.querySelectorAll('.w-chip:not(.w-chip--point) bdi')]
+      expect(boxes.map((b) => b.textContent), code).toEqual(['John Example', 'Cleaning Co'])
+      for (const box of boxes) {
+        expect(box.getAttribute('dir'), code).toBe('auto')
+        expect(box.className, code).toBe('w-chip__clamp')
+      }
+      expect(boxes[0].parentElement.textContent, `${code}: it reads label, name, company`).toBe(`${label}John Example Cleaning Co`)
+      expect(boxes[0].parentElement.firstChild.textContent, `${code}: the label is outside the name's box`).toBe(label)
+      expect(boxes[0].previousElementSibling.parentElement.className, `${code}: the label and the name are in the same row`).toBe('w-chip__who')
+      expect(boxes[0].previousElementSibling.tagName, code).toBe('SPAN')
+      expect(boxes[0].contains(boxes[1]) || boxes[1].contains(boxes[0]), code).toBe(false)
+      cleanup()
+      // A provider with no contact name shows the company alone, in the name's box.
+      withI18n(<ResultView result={{ kind: 'success', scan: scan() }} pointName="לובי" provider={{ id: 'p2', contact_name: '', company: 'Cleaning Co' }} onDone={() => {}} onRetry={() => {}} />)
+      expect([...document.querySelectorAll('.w-chip:not(.w-chip--point) bdi')].map((b) => b.textContent), `${code}: no contact name`).toEqual(['Cleaning Co'])
+      cleanup()
+    }
+  })
+
+  it('every language has {name} exactly once in the "signed in as" label, so that the chip can cut the template there', () => {
+    for (const { code } of LANGS) expect(DICTS[code]['checkin.asUser'].split('{name}'), code).toHaveLength(2)
   })
 
   it('says the location was verified, with the distance, when the server measured one and flagged nothing', () => {
