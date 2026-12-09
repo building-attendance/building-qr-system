@@ -273,10 +273,18 @@ describe('ResultView', () => {
     expect(screen.getByRole('button', { name: he['checkin.retry'] })).toBeTruthy()
   })
 
-  it('names the point on a refusal, and its button goes back instead of saying "done"', () => {
-    for (const result of [{ kind: 'error', code: 'not_assigned' }, { kind: 'far', scan: { distance_m: 5600 } }, { kind: 'needLocation', scan: {}, locationReason: 'denied' }]) {
+  it('titles every refusal "not recorded", names the point once, and its button goes back instead of saying "done"', () => {
+    const refusals = [
+      { kind: 'error', code: 'not_assigned' },
+      { kind: 'far', scan: { distance_m: 5600 } },
+      { kind: 'needLocation', scan: {}, locationReason: 'denied' },
+      { kind: 'needLocation', scan: {}, locationReason: null },
+    ]
+    for (const result of refusals) {
       const onDone = vi.fn()
       show(result, { onDone })
+      expect(screen.getByRole('heading', { name: he['checkin.notRecorded'] }), result.kind).toBeTruthy()
+      expect(screen.getAllByText('לובי', { exact: false }), `${result.kind}: the point once, in its chip`).toHaveLength(1)
       expect(document.querySelector('.w-chip--point')?.textContent, result.kind).toBe('לובי')
       expect(screen.queryByRole('button', { name: he['checkin.done'] }), result.kind).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: he['checkin.back'] }))
@@ -297,7 +305,8 @@ describe('ResultView', () => {
   it('offers a retry when the phone is too far, and the retry is wired', () => {
     const onRetry = vi.fn()
     show({ kind: 'far', scan: { distance_m: 5600 } }, { onRetry })
-    expect(screen.getByRole('heading', { name: he['checkin.far.title'] })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: he['checkin.notRecorded'] })).toBeTruthy()
+    expect(screen.getByText(he['checkin.far.title'])).toBeTruthy() // the reason, under the title
     fireEvent.click(screen.getByRole('button', { name: he['checkin.retry'] }))
     expect(onRetry).toHaveBeenCalledTimes(1)
   })

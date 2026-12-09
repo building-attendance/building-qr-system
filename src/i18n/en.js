@@ -53,7 +53,7 @@ export default {
   'checkin.queued.body': 'There is no signal right now. The check-in will be sent automatically when you are back online.',
   'checkin.queued.noLocation': 'We could not get your location. When this visit is sent, the server may refuse it.',
   'checkin.far.title': 'You do not seem to be at the point',
-  'checkin.far.body': 'Your location is about {distance} from {point}. Go to the point and scan again.',
+  'checkin.far.body': 'Your location is about {distance} away. Go to the point and scan again.',
   'checkin.needLocation.title': 'This point needs your location',
   'checkin.needLocation.body': 'Turn on location services on your phone, allow this site to use them, and try again.',
   'checkin.needLocation.denied': 'Location is blocked for this site. Allow it in your browser settings (and, if needed, for the browser in your phone settings), then try again.',

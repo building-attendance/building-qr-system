@@ -145,7 +145,8 @@ export function LoginView({ providers, pointName, notice, onSignedIn }) {
     } catch (err) {
       const wrong = err.code === 'invalid_credentials'
       setError(wrong ? 'login.wrong' : err.status === 429 ? 'login.locked' : err.transient ? 'login.network' : 'error.generic')
-      // A wrong password is typed again; any other failure (no signal, too many attempts) keeps what was typed (design.md F3).
+      // Any failure but a wrong password (no signal, too many attempts) keeps what was typed, as design.md F3 asks. A wrong password
+      // is still cleared to be typed again, as before (e2e/provider.spec.js pins it): F3 names no exception, so this one is a known gap.
       if (wrong) setPassword('')
       setBusy(false)
     }
@@ -424,12 +425,17 @@ export function ResultView({ result, pointName, provider, onDone, onRetry }) {
         warning: result.located === false ? t('checkin.queued.noLocation') : '',
       }
       break
+    // A refusal of the location is titled like every other refusal, "not recorded" (the person's first question), in red: amber is
+    // only "saved on the phone". Its reason is the first line under the title, and the point is named once, in its chip.
     case 'far':
-      v = { tone: 'danger', Icon: IconPinOff, title: t('checkin.far.title'), body: t('checkin.far.body', { distance: distance(result.scan.distance_m ?? 0), point }), retry: true }
+      v = {
+        tone: 'danger', Icon: IconPinOff, title: t('checkin.notRecorded'), reason: t('checkin.far.title'), retry: true,
+        body: t('checkin.far.body', { distance: distance(result.scan.distance_m ?? 0) }),
+      }
       break
     case 'needLocation':
       v = {
-        tone: 'warn', Icon: IconPinOff, title: t('checkin.needLocation.title'), retry: true,
+        tone: 'danger', Icon: IconPinOff, title: t('checkin.notRecorded'), reason: t('checkin.needLocation.title'), retry: true,
         // "denied" needs different advice from "no fix": the fix is in the browser's site settings.
         body: t(result.locationReason === 'denied' ? 'checkin.needLocation.denied' : 'checkin.needLocation.body'),
       }
@@ -445,6 +451,7 @@ export function ResultView({ result, pointName, provider, onDone, onRetry }) {
       <div className="w-result__main">
         <div className="w-ring w-pop"><v.Icon /></div>
         <h1 tabIndex={-1} ref={headingRef}>{v.title}</h1>
+        {v.reason && <p className="w-result__body">{v.reason}</p>}
         {v.body && <p className="w-result__body">{v.body}</p>}
         {v.warning && <p className="w-result__body w-result__warning">{v.warning}</p>}
         {v.stamp && (

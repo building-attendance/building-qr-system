@@ -234,7 +234,8 @@ test('a point that requires the location refuses a phone that is far away', asyn
   await context.setGeolocation(FAR)
   await page.goto(scanLink(POINTS.gym))
   await signIn(page, PEOPLE.ploni)
-  await expect(page.getByRole('heading', { name: he['checkin.far.title'] })).toBeVisible()
+  await expect(page.getByRole('heading', { name: he['checkin.notRecorded'] })).toBeVisible()
+  await expect(page.getByText(he['checkin.far.title'])).toBeVisible()
   await expect(page.getByRole('button', { name: he['checkin.retry'] })).toBeVisible()
 })
 

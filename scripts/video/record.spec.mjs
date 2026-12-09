@@ -152,7 +152,8 @@ test.describe('the provider app, on a phone', () => {
     // 8. Too far from the point
     await context.setGeolocation(FAR)
     await page.goto(`/scan?code=${POINTS.gym}`)
-    await expect(page.getByRole('heading', { name: he['checkin.far.title'] })).toBeVisible()
+    await expect(page.getByRole('heading', { name: he['checkin.notRecorded'] })).toBeVisible()
+    await expect(page.getByText(he['checkin.far.title'])).toBeVisible() // the reason, which the narration quotes
     await beat(page, 'far', { tap: page.getByRole('button', { name: he['checkin.retry'] }) })
     await context.setGeolocation(NEAR)
 
