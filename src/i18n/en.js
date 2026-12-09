@@ -18,6 +18,7 @@ export default {
   'login.rememberHint': 'Good for your own phone. Turn it off on a shared phone.',
   'login.submit': 'Sign in',
   'login.changeName': 'Not me, choose another account',
+  'login.empty': 'Enter your password.',
   'login.wrong': 'Wrong password. Try again.',
   'login.locked': 'Too many attempts. Try again in a few minutes.',
   'login.network': 'No connection. Try again when you have signal.',

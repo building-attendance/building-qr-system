@@ -154,7 +154,15 @@ test.describe('provider app', () => {
     await page.goto(`/scan?code=${POINTS.lobby}`)
     await signIn(page, person, he)
     await expect(page.getByRole('heading', { name: he['checkin.success.title'] })).toBeVisible()
-    await inEachLanguage(page, (code) => shotBothThemes(page, `provider-${code}-recorded`))
+    await inEachLanguage(page, async (code) => {
+      // The main button of the screen stays on the screen however long the names are (D11 of the design and UX loop): the chip that names
+      // the person stops at two lines, so a name of the worst case does not push "Done" below the fold of a 390 x 844 phone.
+      const button = page.getByRole('button', { name: DICTS[code]['checkin.done'] })
+      await expect(button).toBeVisible()
+      const done = await button.boundingBox()
+      expect(done.y + done.height, `${code}: the main button is inside the screen`).toBeLessThanOrEqual(page.viewportSize().height)
+      await shotBothThemes(page, `provider-${code}-recorded`)
+    })
 
     await page.getByRole('button', { name: he['checkin.done'] }).click()
     await expect(page.getByRole('heading', { name: /שלום/ })).toBeVisible()

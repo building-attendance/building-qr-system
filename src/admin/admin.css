@@ -138,6 +138,14 @@ html[dir='ltr'] .a-email__piece { text-align: start; }
 }
 .a-tabbar-fade::after { content: ''; position: absolute; inset: var(--w-space-10) 0 0; pointer-events: auto; }
 @media (min-width: 1024px) { .a-tabbar, .a-tabbar-fade { display: none; } }
+/* What the keyboard focuses is scrolled into view clear of the tab bar and its fade, which float over the bottom of the page on a phone (the
+   same clearance as the end of a page). Without it the browser stops at the edge of the screen and a focused field or button can stand under
+   the bar, with its ring out of sight. The scrolling element is the page, so the padding is on the root, and only while the committee's
+   signed-in shell (the one with the bar) is in the page. Only the bottom: a padding at the top, for the sticky row (.a-top), made
+   the heading test of e2e/admin.spec.js fail in WebKit on the Agent screen at 360px (the pill measured 40px above the end of the description; the cause was not found), so the top is left as it was. */
+@media (max-width: 1023px) {
+  html:has(.a-tabbar) { scroll-padding-block-end: calc(var(--w-layout-tabbar-clearance) + env(safe-area-inset-bottom)); }
+}
 
 /* The rows of the sheet under "עוד": an icon on its tint, the name, a line about the screen and a chevron; the current screen is tinted. */
 .a-more { display: flex; flex-direction: column; gap: var(--w-space-1-5); }
@@ -297,13 +305,14 @@ html[dir='ltr'] .a-email__piece { text-align: start; }
 .w-btn--small svg { flex: none; }
 
 /* An action that is only an icon (src/admin/ui.jsx IconButton): a 44px touch target, no edge, no fill. The icon is grey
-   and turns violet on hover, while pressed and on focus. No frame, the same as the pickers in the provider app. */
+   and turns violet on hover, while pressed and on focus. No frame at rest, the same as the pickers in the provider app; on keyboard focus it
+   has the ring of every control (the global rule, .a-app :focus-visible): the change of colour alone is 1.25:1 against the grey. */
 .a-icon-btn {
   width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--w-radius-sm); border: 0; background: none;
   color: var(--w-text-2); cursor: pointer; flex: none; text-decoration: none; transition: color 0.12s;
 }
 @media (hover: hover) { .a-icon-btn:hover:not(:disabled) { color: var(--w-info); } }
-.a-icon-btn:active:not(:disabled), .a-icon-btn:focus-visible { color: var(--w-info); outline: none; }
+.a-icon-btn:active:not(:disabled), .a-icon-btn:focus-visible { color: var(--w-info); }
 .a-icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* ----- cards ----- */
@@ -400,12 +409,18 @@ html[dir='ltr'] .a-email__piece { text-align: start; }
   background: var(--w-surface); border: 1.5px solid var(--w-field-border); border-radius: var(--w-radius-lg);
 }
 .a-input:focus { outline: none; border-color: var(--w-focus); box-shadow: 0 0 0 4px var(--w-focus-ring); }
-.a-input[aria-invalid='true'] { border-color: var(--w-danger); }
+/* With :focus too, after .a-input:focus: a field in error keeps its red edge while it has the focus (the ring stays), as .w-input--error does. */
+.a-input[aria-invalid='true'], .a-input[aria-invalid='true']:focus { border-color: var(--w-danger); }
 textarea.a-input { min-height: 88px; padding-block: var(--w-space-3); resize: vertical; }
+/* The chevron is a drawing in the stylesheet, which cannot read a token: its stroke is the value of --w-field-border of each theme (the edge of
+   the same field, 3:1 on every surface), and tests/contrast.test.js reads both and holds them to that token and to 3:1. */
 select.a-input {
   appearance: none; -webkit-appearance: none; padding-inline-end: var(--w-space-10); cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239a9aa4' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d86a6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-size: 20px; background-position: left 12px center;
+}
+:root[data-theme='light'] select.a-input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a84a0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }
 [dir='ltr'] select.a-input { background-position: right 12px center; }
 .a-form { display: flex; flex-direction: column; gap: var(--w-space-4); }
