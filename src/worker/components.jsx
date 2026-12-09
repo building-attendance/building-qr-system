@@ -423,6 +423,17 @@ export function ResultView({ result, pointName, provider, onDone, onRetry }) {
       v = { tone: 'info', Icon: IconCheck, title: t('checkin.duplicate.title'), body: t('checkin.duplicate.body', { point, time: time(result.scan.checked_in_at) }), done: true }
       break
     case 'queued':
+      // refused: the point requires the location and the visit has no position that the server can use, so it will be refused
+      // when it is sent. It is drawn as the refusal with a signal ("needs the location", with "try again" first), and keeps the
+      // "no signal" chip, which is true too; whether the phone kept it does not matter, it will not count either way.
+      if (result.refused) {
+        v = {
+          tone: 'danger', Icon: IconPinOff, title: t('checkin.notRecorded'), reason: t('checkin.needLocation.title'), retry: true,
+          chip: t('checkin.queued.chip'),
+          body: t(result.locationReason === 'denied' ? 'checkin.needLocation.denied' : 'checkin.needLocation.body'),
+        }
+        break
+      }
       // persisted=false: the phone refused to store it, so it survives only while this page stays open.
       v = {
         tone: 'warn', Icon: IconPhoneCheck, title: t('checkin.queued.title'), done: true,

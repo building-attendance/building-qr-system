@@ -308,17 +308,30 @@ test.describe('with no position now', () => {
     expect(visit.gps.age_s).toBeLessThan(120)
   })
 
-  test('with no position at all, a check-in is saved and the screen warns that the server may refuse it', async ({ page }) => {
+  test('with no position at all at a point that requires it, a check-in is saved as before, and the screen says it was not recorded and to try again', async ({ page }) => {
+    // The server refuses such a visit for certain when it is sent (server/scanLogic.js), so "saved on the phone" would hide a lost
+    // visit. It is still saved and sent, so that the committee sees the attempt; only the screen changes.
     allowConsoleErrors(page, /status of 503/)
     await page.addInitScript(NO_POSITION_NOW)
     await saveOnThePhone(page)
-    await page.goto(scanLink(POINTS.gym))
+    await page.goto(scanLink(POINTS.gym)) // the gym requires the location
     await signIn(page, PEOPLE.ploni)
-    await expect(page.getByRole('heading', { name: he['checkin.queued.title'] })).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByText(he['checkin.queued.body'])).toBeVisible()
-    await expect(page.getByText(he['checkin.queued.noLocation'])).toBeVisible()
-    const [visit] = await savedVisits(page)
-    expect(visit.gps).toBeNull()
+    await expect(page.getByRole('heading', { name: he['checkin.notRecorded'] })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText(he['checkin.needLocation.title'])).toBeVisible()
+    await expect(page.getByText(he['checkin.needLocation.body'])).toBeVisible()
+    await expect(page.getByText(he['checkin.queued.chip'])).toBeVisible()
+    await expect(page.getByText(he['checkin.queued.noLocation'])).toHaveCount(0)
+    await expect(page.getByRole('button', { name: he['checkin.done'] })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: he['checkin.back'] })).toBeVisible()
+    const visits = await savedVisits(page)
+    expect(visits, 'one visit on the phone, in the shape of every saved visit').toHaveLength(1)
+    expect(Object.keys(visits[0]).sort()).toEqual(['client_time', 'code', 'gps', 'id', 'point_name', 'provider_id', 'saved_at'])
+    expect(visits[0]).toMatchObject({ code: POINTS.gym, gps: null, point_name: 'גימבורי' })
+
+    // "try again" runs the check-in again: still no position and no signal, so the same screen, and a second saved visit
+    await page.getByRole('button', { name: he['checkin.retry'] }).click()
+    await expect.poll(() => savedVisits(page).then((v) => v.length), { timeout: 30_000 }).toBe(2)
+    await expect(page.getByRole('heading', { name: he['checkin.notRecorded'] })).toBeVisible()
   })
 
   test('signing out deletes the position that the phone kept', async ({ page }) => {

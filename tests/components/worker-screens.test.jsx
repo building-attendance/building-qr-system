@@ -353,6 +353,53 @@ describe('ResultView', () => {
     expect(screen.getByText(he['checkin.queued.noLocation'])).toBeTruthy()
   })
 
+  it('says that a saved check-in at a point that requires the location, with no usable position, was not recorded, and what to do, in every language', () => {
+    // The server refuses it for certain when it is sent, so "saved on the phone" would hide a lost visit (src/worker/checkIn.js). It is
+    // drawn as the refusal "needs the location", with "try again" first, and keeps the "no signal" chip, whether or not the phone kept it.
+    for (const { code } of LANGS) {
+      const words = DICTS[code]
+      window.localStorage.setItem(LANG_STORAGE_KEY, code)
+      for (const [locationReason, body] of [[null, 'checkin.needLocation.body'], ['timeout', 'checkin.needLocation.body'], ['denied', 'checkin.needLocation.denied']]) {
+        for (const persisted of [true, false]) {
+          const label = `${code}, ${locationReason}, persisted ${persisted}`
+          const onDone = vi.fn()
+          const onRetry = vi.fn()
+          const result = { kind: 'queued', id: 'a', client_time: '2026-10-01T10:00:00Z', persisted, located: false, refused: true, locationReason }
+          const { unmount } = withI18n(<ResultView result={result} pointName="לובי" provider={ploni} onDone={onDone} onRetry={onRetry} />)
+          try {
+            expect(screen.getByRole('heading', { name: words['checkin.notRecorded'] }), label).toBeTruthy()
+            expect(screen.getByText(words['checkin.needLocation.title']), label).toBeTruthy()
+            expect(screen.getByText(words[body]), label).toBeTruthy()
+            expect(screen.getByText(words['checkin.queued.chip']), label).toBeTruthy()
+            expect(document.querySelector('.w-result--danger'), `${label}: red, as every refusal`).toBeTruthy()
+            for (const key of ['checkin.queued.title', 'checkin.queued.body', 'checkin.queuedTemp.body', 'checkin.queued.noLocation']) {
+              expect(screen.queryByText(words[key]), `${label}: no ${key}`).toBeNull()
+            }
+            expect(document.querySelector('.w-stamp'), `${label}: no time, nothing was recorded`).toBeNull()
+            expect(screen.queryByRole('button', { name: words['checkin.done'] }), label).toBeNull()
+            const retry = screen.getByRole('button', { name: words['checkin.retry'] })
+            const back = screen.getByRole('button', { name: words['checkin.back'] })
+            expect(retry.compareDocumentPosition(back) & Node.DOCUMENT_POSITION_FOLLOWING, `${label}: "try again" first`).toBeTruthy()
+            fireEvent.click(retry)
+            expect(onRetry, label).toHaveBeenCalledTimes(1)
+            fireEvent.click(back)
+            expect(onDone, label).toHaveBeenCalledTimes(1)
+          } finally {
+            unmount()
+          }
+        }
+      }
+    }
+  })
+
+  it('keeps the warning that the server may refuse it on a saved check-in that is not refused for certain (an unknown or optional point)', () => {
+    show({ kind: 'queued', persisted: true, located: false, refused: false, locationReason: 'timeout' })
+    expect(screen.getByRole('heading', { name: he['checkin.queued.title'] })).toBeTruthy()
+    expect(screen.getByText(he['checkin.queued.noLocation'])).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: he['checkin.notRecorded'] })).toBeNull()
+    expect(screen.getByRole('button', { name: he['checkin.done'] })).toBeTruthy()
+  })
+
   it('calls onDone from the done button', () => {
     const onDone = vi.fn()
     show(success, { onDone })

@@ -42,11 +42,13 @@ export const providerLabel = (p) => (p?.contact_name ? `${p.contact_name} · ${p
 
 /**
  * The answer of performCheckIn, by `kind`. A `queued` visit says whether it is `located`: false when the point asks for a
- * position and the saved visit has none that the server can use.
+ * position and the saved visit has none that the server can use. It is `refused` when the phone knows that the point requires
+ * the location and the visit has no position that the server can use: the server refuses such a visit for certain when it is
+ * sent (server/scanLogic.js), so the screen says that it was not recorded, with `locationReason` for the advice.
  * @typedef {{ kind: 'success' | 'duplicate', scan: Scan }
  *   | { kind: 'far', scan: Scan }
  *   | { kind: 'needLocation', scan: Scan, locationReason: string | null }
- *   | { kind: 'queued', id: string, client_time: string, persisted: boolean, located: boolean }
+ *   | { kind: 'queued', id: string, client_time: string, persisted: boolean, located: boolean, refused: boolean, locationReason: string | null }
  *   | { kind: 'signedOut', code: string }
  *   | { kind: 'error', code: string }} CheckInResult
  */
@@ -97,7 +99,12 @@ export async function performCheckIn({ code, point, session, deps, onPhase = () 
       // no fresh position either), so the screen warns that the server may refuse it when it is sent. A point that does not check
       // the location never asked for one, so there is nothing missing to warn about.
       const located = point?.gps_mode === GPS_MODE_NONE || isUsableFix(gps)
-      return { kind: 'queued', id, client_time, persisted, located }
+      // refused=true: a point that the phone knows to require the location, and no position that the server can use. The server
+      // refuses it for certain (a required point always has coordinates, server/routes/admin.js), so "may refuse" would hide a lost
+      // visit. It is still saved and sent: the refusal is stored there, so the committee sees the attempt (server/scanRefusals.js).
+      // A point that the phone does not know, or an optional one, keeps "may refuse": the server may still accept it.
+      const refused = point?.gps_mode === GPS_MODE_REQUIRED && !isUsableFix(gps)
+      return { kind: 'queued', id, client_time, persisted, located, refused, locationReason }
     }
     return { kind: 'error', code: err.code }
   }
