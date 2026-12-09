@@ -141,10 +141,17 @@ html[dir='ltr'] .a-email__piece { text-align: start; }
 /* What the keyboard focuses is scrolled into view clear of the tab bar and its fade, which float over the bottom of the page on a phone (the
    same clearance as the end of a page). Without it the browser stops at the edge of the screen and a focused field or button can stand under
    the bar, with its ring out of sight. The scrolling element is the page, so the padding is on the root, and only while the committee's
-   signed-in shell (the one with the bar) is in the page. Only the bottom: a padding at the top, for the sticky row (.a-top), made
-   the heading test of e2e/admin.spec.js fail in WebKit on the Agent screen at 360px (the pill measured 40px above the end of the description; the cause was not found), so the top is left as it was. */
+   signed-in shell (the one with the bar) is in the page.
+   The top is the other way: the same kind of padding on the root, for the sticky row (.a-top), made the heading test of e2e/admin.spec.js fail
+   in WebKit on the Agent screen at 360px (the pill measured 40px above the end of the description; the cause was not found). So the root has
+   no padding at the top, and each control that the keyboard can focus in the main column has a scroll margin instead, which moves only where a
+   scroll to that control stops: the row, its gap and what the notch adds to its padding, so that the control is wholly below the row (WCAG
+   2.4.11). The dialogs and sheets are not in the main column (they are rendered in the page's end, and scroll in their own box), so the row is not over them. */
 @media (max-width: 1023px) {
   html:has(.a-tabbar) { scroll-padding-block-end: calc(var(--w-layout-tabbar-clearance) + env(safe-area-inset-bottom)); }
+  .a-main :is(a[href], button, input, select, textarea, summary, [tabindex]) {
+    scroll-margin-block-start: calc(var(--w-layout-top-row-height) + var(--w-space-3) + max(0px, env(safe-area-inset-top) + var(--w-space-3-5) - var(--w-space-6)));
+  }
 }
 
 /* The rows of the sheet under "עוד": an icon on its tint, the name, a line about the screen and a chevron; the current screen is tinted. */
