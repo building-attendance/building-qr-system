@@ -139,8 +139,8 @@ async function expectMainButtonAndCompanyOnScreen(page, code) {
   const company = await page.locator('.w-chip:not(.w-chip--point) bdi').last().boundingBox()
   const height = page.viewportSize().height
   console.log(`  fold ${code}: main button bottom ${Math.round(done.y + done.height)}, company bottom ${Math.round(company.y + company.height)}, of ${height}`)
-  expect(done.y + done.height, `${code}: the main button is inside the screen`).toBeLessThanOrEqual(height)
-  expect(company.y + company.height, `${code}: the company is inside the screen`).toBeLessThanOrEqual(height)
+  expect.soft(done.y + done.height, `${code}: the main button is inside the screen`).toBeLessThanOrEqual(height)
+  expect.soft(company.y + company.height, `${code}: the company is inside the screen`).toBeLessThanOrEqual(height)
 }
 
 test.describe('provider app', () => {
