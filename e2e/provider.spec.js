@@ -164,7 +164,7 @@ test('signing in checks in at the point, names who signed in, and lists the visi
   await signIn(page, PEOPLE.ploni)
 
   await expect(page.getByRole('heading', { name: he['checkin.success.title'] })).toBeVisible()
-  await expect(page.getByText(/משתמש:/)).toContainText(`${PEOPLE.ploni.name} ניקיון`)
+  await expect(page.getByText(/משתמש:/).locator('..')).toContainText(`${PEOPLE.ploni.name} ניקיון`)
   // The outcome of a check-in has nothing else on its screen: the committee's way in is on the sign-in list and home only.
   await expect(page.getByRole('link', { name: he['footer.admin'] })).toHaveCount(0)
 

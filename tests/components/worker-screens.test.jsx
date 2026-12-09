@@ -265,13 +265,13 @@ describe('ResultView', () => {
   it('confirms a check-in and says who is signed in', () => {
     show(success)
     expect(screen.getByRole('heading', { name: he['checkin.success.title'] })).toBeTruthy()
-    expect(screen.getByText(/משתמש:/).textContent).toContain(`${ploni.contact_name} ניקיון`)
+    expect(screen.getByText(/משתמש:/).parentElement.textContent).toContain(`${ploni.contact_name} ניקיון`)
     expect(screen.getByRole('button', { name: he['checkin.done'] })).toBeTruthy()
   })
 
   it('says who is signed in on a refusal too, which is when it matters most', () => {
     show({ kind: 'error', code: 'not_assigned' })
-    expect(screen.getByText(/משתמש:/).textContent).toContain(`${ploni.contact_name} ניקיון`)
+    expect(screen.getByText(/משתמש:/).parentElement.textContent).toContain(`${ploni.contact_name} ניקיון`)
   })
 
   it('titles each known refusal "not recorded", gives its own message under it, and no retry button (trying again cannot help)', () => {
@@ -442,6 +442,8 @@ describe('ResultView, the recorded check-in', () => {
       }
       expect(boxes[0].parentElement.textContent, `${code}: it reads label, name, company`).toBe(`${label}John Example Cleaning Co`)
       expect(boxes[0].parentElement.firstChild.textContent, `${code}: the label is outside the name's box`).toBe(label)
+      expect(boxes[0].previousElementSibling.parentElement.className, `${code}: the label and the name are in the same row`).toBe('w-chip__who')
+      expect(boxes[0].previousElementSibling.tagName, code).toBe('SPAN')
       expect(boxes[0].contains(boxes[1]) || boxes[1].contains(boxes[0]), code).toBe(false)
       cleanup()
       // A provider with no contact name shows the company alone, in the name's box.

@@ -491,8 +491,8 @@ export function ResultView({ result, pointName, provider, onDone, onRetry }) {
           {provider && (
             <span className="w-chip">
               <IconUser size={18} />
-              <span>
-                {asUser[0]}<bdi dir="auto" className="w-chip__clamp">{provider.contact_name || provider.company}</bdi>{asUser[1]}{' '}
+              <span className="w-chip__who">
+                <span>{asUser[0]}</span><bdi dir="auto" className="w-chip__clamp">{provider.contact_name || provider.company}</bdi>{asUser[1]}{' '}
                 {provider.contact_name && <bdi dir="auto" className="w-chip__clamp">{provider.company}</bdi>}
               </span>
             </span>
