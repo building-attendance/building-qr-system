@@ -28,7 +28,7 @@ const PIN = L.divIcon({
  * form hands it the toasts and the icon: this file imports nothing of the committee chunk, because a module of that chunk imported
  * here makes the build wrap the committee app's namespace, which costs the provider app's entry about 200 bytes (measured).
  */
-export default function MapPicker({ lat, lng, radius, onPick, points, toast, icon }) {
+export default function MapPicker({ lat, lng, radius, onPick, points, toast, icon: Icon }) {
   const box = useRef(null)
   const state = useRef({})
   const pick = useRef(onPick)
@@ -97,7 +97,7 @@ export default function MapPicker({ lat, lng, radius, onPick, points, toast, ico
 
   return (
     <>
-      <button type="button" className="w-btn w-btn--quiet w-btn--small" onClick={locate}>{icon}המיקום שלי כעת</button>
+      <button type="button" className="w-btn w-btn--quiet w-btn--small" onClick={locate}><Icon size={20} />המיקום שלי כעת</button>
       <div className="a-map" ref={box} role="application" aria-label="מפה לסימון מיקום הנקודה" />
     </>
   )

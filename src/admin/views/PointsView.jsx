@@ -159,7 +159,7 @@ function PointForm({ point, points, providers, onClose, onSaved }) {
             A pin moves only on purpose (D13): a click on the map places one only where there is none. */}
         <p className="w-small">{Number.isFinite(lat) && Number.isFinite(lng) ? 'כדי להזיז את הסיכה, גררו אותה.' : 'לחצו על המפה כדי לסמן איפה הנקודה.'} העיגול הוא הרדיוס שבו נחשבת נוכחות.</p>
         <MapPicker
-          lat={lat} lng={lng} radius={radius} points={points} toast={toast} icon={<IconLocate size={20} />}
+          lat={lat} lng={lng} radius={radius} points={points} toast={toast} icon={IconLocate}
           onPick={(p) => { set('lat', +p.lat.toFixed(6)); set('lng', +p.lng.toFixed(6)) }}
           dirty={dirty}
         />
