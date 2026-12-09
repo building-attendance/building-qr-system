@@ -39,7 +39,6 @@ const tintOf = (name) => AVATAR_TINTS[Array.from(String(name)).reduce((sum, ch) 
  */
 export function TopBar({ name = '', address = '', adminEntry = false }) {
   const { t, lang, setLang, langs } = useI18n()
-  const langPicker = usePickerProps(setLang)
   const themeLabels = { label: t('theme.label'), system: t('theme.system'), light: t('theme.light'), dark: t('theme.dark') }
   return (
     <header className="w-topbar">
@@ -59,7 +58,7 @@ export function TopBar({ name = '', address = '', adminEntry = false }) {
         <label className="w-lang">
           <span className="w-sr">{t('lang.label')}</span>
           <IconGlobe size={24} />
-          <select value={lang} {...langPicker}>
+          <select value={lang} {...usePickerProps(setLang)}>
             {langs.map((l) => (
               <option key={l.code} value={l.code} lang={l.code}>{l.label}</option>
             ))}

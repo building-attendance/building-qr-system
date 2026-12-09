@@ -57,12 +57,11 @@ const ICONS = {
  */
 export default function ThemeSwitch({ labels }) {
   const { theme, setTheme } = useTheme()
-  const picker = usePickerProps(setTheme)
   const Icon = ICONS[theme]
   return (
     <label className="w-theme w-theme--bare">
       <Icon size={24} />
-      <select value={theme} {...picker} aria-label={labels.label}>
+      <select value={theme} {...usePickerProps(setTheme)} aria-label={labels.label}>
         {THEMES.map((value) => <option key={value} value={value}>{labels[value]}</option>)}
       </select>
     </label>
