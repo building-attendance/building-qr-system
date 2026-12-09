@@ -190,7 +190,7 @@ describe('LoginView', () => {
     expect(api).toHaveBeenCalledWith('/session', expect.objectContaining({ method: 'POST', body: expect.objectContaining({ provider_id: 'p1', password: 'secret-1' }) }))
   })
 
-  it('says the password is wrong and clears the field', async () => {
+  it('says the password is wrong, clears the field and gives it the focus back', async () => {
     api.mockRejectedValue(Object.assign(new Error('nope'), { code: 'invalid_credentials', status: 401 }))
     withI18n(view())
     fireEvent.click(screen.getByRole('button', { name: new RegExp(ploni.contact_name) }))
@@ -202,6 +202,33 @@ describe('LoginView', () => {
     expect(await screen.findByText(he['login.wrong'])).toBeTruthy()
     expect(screen.getByRole('alert').textContent).toContain(he['login.wrong'])
     expect(field.value).toBe('')
+    await waitFor(() => expect(document.activeElement, 'the field, enabled again, has the focus').toBe(field))
+  })
+
+  it('keeps the password, and gives the field the focus back, when the sign-in fails for want of signal (design.md F3)', async () => {
+    api.mockRejectedValue(Object.assign(new Error('offline'), { transient: true }))
+    withI18n(view())
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(ploni.contact_name) }))
+    const field = screen.getByLabelText(he['login.passwordLabel'], { selector: 'input' })
+    fireEvent.change(field, { target: { value: 'secret-1' } })
+    fireEvent.click(screen.getByRole('button', { name: he['login.submit'] }))
+
+    expect(await screen.findByText(he['login.network'])).toBeTruthy()
+    expect(field.value, 'nothing to type again').toBe('secret-1')
+    await waitFor(() => expect(document.activeElement).toBe(field))
+  })
+
+  it('says the message in the language the person switches to after it appeared', async () => {
+    api.mockRejectedValue(Object.assign(new Error('nope'), { code: 'invalid_credentials', status: 401 }))
+    withI18n(<><TopBar />{view()}</>)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(ploni.contact_name) }))
+    fireEvent.change(screen.getByLabelText(he['login.passwordLabel'], { selector: 'input' }), { target: { value: 'wrong-pass' } })
+    fireEvent.click(screen.getByRole('button', { name: he['login.submit'] }))
+    expect(await screen.findByText(he['login.wrong'])).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText(he['lang.label']), { target: { value: 'ru' } })
+    expect(screen.getByRole('alert').textContent).toContain(DICTS.ru['login.wrong'])
+    expect(screen.getByRole('alert').textContent).not.toContain(he['login.wrong'])
   })
 
   it('can go back to choose someone else', () => {
@@ -229,10 +256,11 @@ describe('ResultView', () => {
     expect(screen.getByText(/משתמש:/).textContent).toContain(`${ploni.contact_name} · ניקיון`)
   })
 
-  it('gives each known refusal its own message and no retry button (trying again cannot help)', () => {
+  it('titles each known refusal "not recorded", gives its own message under it, and no retry button (trying again cannot help)', () => {
     for (const code of ['not_assigned', 'unknown_code', 'point_inactive', 'invalid_code']) {
       show({ kind: 'error', code })
-      expect(screen.getByRole('heading', { name: he[`error.${code}`] }), code).toBeTruthy()
+      expect(screen.getByRole('heading', { name: he['checkin.notRecorded'] }), code).toBeTruthy()
+      expect(screen.getByText(he[`error.${code}`]).tagName, `${code}: the message is the text under the title`).toBe('P')
       expect(screen.queryByRole('button', { name: he['checkin.retry'] }), code).toBeNull()
       cleanup()
     }
@@ -240,8 +268,30 @@ describe('ResultView', () => {
 
   it('shows the generic message, with a retry, for a refusal it does not know', () => {
     show({ kind: 'error', code: 'something_new' })
-    expect(screen.getByRole('heading', { name: he['error.generic'] })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: he['checkin.notRecorded'] })).toBeTruthy()
+    expect(screen.getByText(he['error.generic'])).toBeTruthy()
     expect(screen.getByRole('button', { name: he['checkin.retry'] })).toBeTruthy()
+  })
+
+  it('names the point on a refusal, and its button goes back instead of saying "done"', () => {
+    for (const result of [{ kind: 'error', code: 'not_assigned' }, { kind: 'far', scan: { distance_m: 5600 } }, { kind: 'needLocation', scan: {}, locationReason: 'denied' }]) {
+      const onDone = vi.fn()
+      show(result, { onDone })
+      expect(document.querySelector('.w-chip--point')?.textContent, result.kind).toBe('לובי')
+      expect(screen.queryByRole('button', { name: he['checkin.done'] }), result.kind).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: he['checkin.back'] }))
+      expect(onDone, result.kind).toHaveBeenCalledTimes(1)
+      cleanup()
+    }
+  })
+
+  it('says "done" on a visit that was recorded or saved on the phone', () => {
+    for (const result of [success, { kind: 'duplicate', scan: { checked_in_at: '2026-10-01T10:00:00Z', point_name: 'לובי' } }, { kind: 'queued', persisted: true, located: true }]) {
+      show(result)
+      expect(screen.getByRole('button', { name: he['checkin.done'] }), result.kind).toBeTruthy()
+      expect(screen.queryByRole('button', { name: he['checkin.back'] }), result.kind).toBeNull()
+      cleanup()
+    }
   })
 
   it('offers a retry when the phone is too far, and the retry is wired', () => {

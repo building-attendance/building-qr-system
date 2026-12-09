@@ -128,7 +128,10 @@ test('beside a name that wraps onto many lines the letter circle sits level with
     await page.goto('/')
     const tile = page.getByRole('button', { name: new RegExp(person.contact_name.slice(0, 20)) })
     await expect(tile).toBeVisible()
-    await expectLevelWithFirstLine(tile.getByText('E', { exact: true }), tile.getByText(person.contact_name, { exact: true }), 'the tile of the sign-in list')
+    // The name is isolated in an inline <bdi>, whose box starts at its letters, about a pixel below the top of its line: the box of the
+    // name's lines is its parent, the element that the text was in before the isolation.
+    const nameLines = tile.getByText(person.contact_name, { exact: true }).locator('..')
+    await expectLevelWithFirstLine(tile.getByText('E', { exact: true }), nameLines, 'the tile of the sign-in list')
 
     await tile.click()
     const greeting = page.getByRole('heading', { level: 1 })
@@ -143,12 +146,17 @@ test('beside a name that wraps onto many lines the letter circle sits level with
   }
 })
 
-test('a wrong password is refused with a clear message and a clear field', async ({ page }) => {
+test('a wrong password is refused with a clear message and a clear field, which has the focus again', async ({ page }) => {
   allowConsoleErrors(page, /status of 401/) // the browser notes the 401 this test provokes
   await page.goto(scanLink(POINTS.lobby))
   await signIn(page, { name: PEOPLE.ploni.name, password: 'not-the-password' })
   await expect(page.getByRole('alert')).toContainText(he['login.wrong'])
-  await expect(page.getByLabel(he['login.passwordLabel'], { exact: true })).toHaveValue('')
+  const field = page.getByLabel(he['login.passwordLabel'], { exact: true })
+  await expect(field).toHaveValue('')
+  await expect(field, 'ready for the password again, without a tap').toBeFocused()
+  // A person who reads another language switches to it to understand the message: it follows.
+  await page.getByLabel(he['lang.label']).selectOption('ru')
+  await expect(page.getByRole('alert')).toContainText(ru['login.wrong'])
 })
 
 test('signing in checks in at the point, names who signed in, and lists the visit on the home screen', async ({ page }) => {
@@ -215,7 +223,9 @@ test('a point that is not assigned to the person is refused with its own message
   // John reads English: he picks it himself on his phone (the committee does not set a language for anyone)
   await page.getByLabel(he['lang.label']).selectOption('en')
   await signIn(page, PEOPLE.john, en)
+  await expect(page.getByRole('heading', { name: en['checkin.notRecorded'] })).toBeVisible()
   await expect(page.getByText(en['error.not_assigned'])).toBeVisible()
+  await expect(page.getByRole('button', { name: en['checkin.back'] })).toBeVisible() // not "Done": nothing was recorded
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page.getByRole('button', { name: en['checkin.retry'] })).toHaveCount(0) // trying again cannot help
 })
