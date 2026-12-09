@@ -318,7 +318,8 @@ test.describe('with no position now', () => {
     await signIn(page, PEOPLE.ploni)
     await expect(page.getByRole('heading', { name: he['checkin.notRecorded'] })).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText(he['checkin.needLocation.title'])).toBeVisible()
-    await expect(page.getByText(he['checkin.needLocation.body'])).toBeVisible()
+    // the advice, then what the app did with the scan (docs/design.md S2), in the same paragraph
+    await expect(page.getByText(`${he['checkin.needLocation.body']} ${he['checkin.queued.refusedKept']}`, { exact: true })).toBeVisible()
     await expect(page.getByText(he['checkin.queued.chip'])).toBeVisible()
     await expect(page.getByText(he['checkin.queued.noLocation'])).toHaveCount(0)
     await expect(page.getByRole('button', { name: he['checkin.done'] })).toHaveCount(0)

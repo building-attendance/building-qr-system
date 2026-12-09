@@ -59,6 +59,7 @@ export default {
   'checkin.needLocation.body': 'Turn on location services on your phone, allow this site to use them, and try again.',
   'checkin.needLocation.denied': 'Location is blocked for this site. Allow it in your browser settings (and, if needed, for the browser in your phone settings), then try again.',
   'checkin.queuedTemp.body': 'We could not save this in the phone storage. Keep the app open and the check-in will be sent when you have signal.',
+  'checkin.queued.refusedKept': 'The scan is saved on this phone, and the building committee will see it when there is signal.',
   'checkin.done': 'Done',
   'checkin.retry': 'Try again',
   'checkin.notRecorded': 'Not checked in',

@@ -368,12 +368,19 @@ describe('ResultView', () => {
           const { unmount } = withI18n(<ResultView result={result} pointName="לובי" provider={ploni} onDone={onDone} onRetry={onRetry} />)
           try {
             expect(screen.getByRole('heading', { name: words['checkin.notRecorded'] }), label).toBeTruthy()
-            expect(screen.getByText(words['checkin.needLocation.title']), label).toBeTruthy()
-            expect(screen.getByText(words[body]), label).toBeTruthy()
+            const reason = screen.getByText(words['checkin.needLocation.title'])
+            // docs/design.md S2: the screen says what the app did with the scan, after the advice, in the same plain text (not the amber
+            // warning): kept on the phone for the committee to see, or, when the phone could not keep it, to leave the app open
+            const [kept, other] = persisted ? ['checkin.queued.refusedKept', 'checkin.queuedTemp.body'] : ['checkin.queuedTemp.body', 'checkin.queued.refusedKept']
+            const advice = screen.getByText(`${words[body]} ${words[kept]}`)
+            expect(advice.className, label).toBe('w-result__body')
+            expect(reason.compareDocumentPosition(advice) & Node.DOCUMENT_POSITION_FOLLOWING, `${label}: the reason, then the advice and what was done`).toBeTruthy()
             expect(screen.getByText(words['checkin.queued.chip']), label).toBeTruthy()
             expect(document.querySelector('.w-result--danger'), `${label}: red, as every refusal`).toBeTruthy()
-            for (const key of ['checkin.queued.title', 'checkin.queued.body', 'checkin.queuedTemp.body', 'checkin.queued.noLocation']) {
-              expect(screen.queryByText(words[key]), `${label}: no ${key}`).toBeNull()
+            expect(document.querySelector('.w-result__warning'), `${label}: no amber warning`).toBeNull()
+            const text = document.querySelector('.w-result').textContent
+            for (const key of ['checkin.queued.title', 'checkin.queued.body', 'checkin.queued.noLocation', other]) {
+              expect(text, `${label}: no ${key}`).not.toContain(words[key])
             }
             expect(document.querySelector('.w-stamp'), `${label}: no time, nothing was recorded`).toBeNull()
             expect(screen.queryByRole('button', { name: words['checkin.done'] }), label).toBeNull()
