@@ -7,25 +7,23 @@
 // typed would be lost (F4). The network (`api`) is answered by the test, the download is a promise that the test settles when it
 // wants (the map itself is a stub: Leaflet needs a real layout), and the reload of the page is counted instead of made.
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import { render, screen, within, fireEvent, waitFor, cleanup, act } from '@testing-library/react'
 import { api } from '../../src/api/client.js'
 import { choose } from './tile-menu.js'
 import { reloadApp } from '../../src/ui/crash.js'
 
-// What the download does when it is asked for: the test sets it before the screen asks.
-const download = vi.hoisted(() => ({ map: vi.fn() }))
+// What the download does when it is asked for: the test sets it before the screen asks. `props` are the props of the last map drawn.
+const download = vi.hoisted(() => ({ map: vi.fn(), props: null }))
 
 vi.mock('../../src/api/client.js', () => ({ api: vi.fn() }))
 vi.mock('../../src/ui/crash.js', async (importOriginal) => ({ ...(await importOriginal()), reloadApp: vi.fn() }))
 vi.mock('../../src/admin/MapPicker.jsx', async () => {
   await download.map()
   return {
-    default: ({ hint }) => (
-      <div>
-        <div role="application" aria-label="מפה לסימון מיקום הנקודה" />
-        <p>{hint}</p>
-      </div>
-    ),
+    default: (props) => {
+      download.props = props
+      return <div role="application" aria-label="מפה לסימון מיקום הנקודה" />
+    },
   }
 })
 
@@ -33,7 +31,12 @@ const WAIT = { timeout: 4000 }
 const MAP = { name: 'מפה לסימון מיקום הנקודה' }
 const MAP_FAILED = 'לא הצלחנו לטעון את המפה. אפשר להקליד את קו הרוחב וקו האורך, או לרענן את הדף.'
 const HINT = 'לחצו על המפה כדי לסמן איפה הנקודה. העיגול הוא הרדיוס שבו נחשבת נוכחות.'
+// Once there is a pin, a click on the map no longer moves it (D13 of the design loop): the hint says how it moves.
+const MOVE_HINT = 'כדי להזיז את הסיכה, גררו אותה. העיגול הוא הרדיוס שבו נחשבת נוכחות.'
 const REFRESH = { name: 'רענון הדף' }
+
+/** Whether `a` comes before `b` in the page (above it, in the form's one column). */
+const before = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
 /** Lets the promises that are already settled run their callbacks. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
@@ -127,9 +130,9 @@ describe('the map of the point form', () => {
     await show()
     const form = openNewPoint()
 
-    // the loading look, with its words for a screen reader, and the hint under it; the form works already
+    // the loading look, with its words for a screen reader, and the hint above it; the form works already
     expect(form.getByRole('status').textContent).toBe('טוען את המפה…')
-    expect(form.getByText(HINT)).toBeTruthy()
+    expect(before(form.getByText(HINT), form.getByRole('status')), 'the hint is above the loading look').toBe(true)
     expect(form.queryByRole('application', MAP)).toBeNull()
     fireEvent.change(form.getByLabelText('שם הנקודה'), { target: { value: 'חדר מדרגות' } })
 
@@ -145,5 +148,30 @@ describe('the map of the point form', () => {
     expect(edit.getByRole('application', MAP)).toBeTruthy()
     expect(edit.queryByRole('status')).toBeNull()
     expect(download.map).toHaveBeenCalledTimes(1)
+  })
+
+  it('has the hint above the map, says how a pin that is there moves, and gives the map the building\'s points but no location', async () => {
+    await show()
+    // a point with its pin: the hint says to drag it, and the map gets its coordinates
+    choose(lobbyTile(), 'עריכה')
+    const edit = within(screen.getByRole('dialog', { name: 'עריכת נקודה: לובי' }))
+    const map = await edit.findByRole('application', MAP, WAIT)
+    expect(before(edit.getByText(MOVE_HINT), map), 'the hint is above the map').toBe(true)
+    expect(download.props).toMatchObject({ lat: lobby.lat, lng: lobby.lng })
+    fireEvent.click(edit.getByRole('button', { name: 'ביטול' }))
+
+    // a new point: no pin, the hint says to click, and the map gets the building's points to look at, not a location
+    const form = openNewPoint()
+    expect(before(form.getByText(HINT), form.getByRole('application', MAP))).toBe(true)
+    expect(download.props).toMatchObject({ lat: null, lng: null })
+    expect(download.props.points).toContainEqual(expect.objectContaining({ lat: lobby.lat, lng: lobby.lng }))
+    expect(form.getByLabelText('קו רוחב').value).toBe('')
+    expect(form.getByLabelText('קו אורך').value).toBe('')
+
+    // the pin placed: the fields follow (to six decimals), and the hint now says how to move it
+    act(() => download.props.onPick({ lat: 32.08531234, lng: 34.78184321 }))
+    expect(form.getByLabelText('קו רוחב').value).toBe('32.085312')
+    expect(form.getByLabelText('קו אורך').value).toBe('34.781843')
+    expect(form.getByText(MOVE_HINT)).toBeTruthy()
   })
 })

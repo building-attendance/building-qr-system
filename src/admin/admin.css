@@ -722,8 +722,29 @@ select.a-input {
 /* ----- QR dialog + map ----- */
 .a-qr { display: flex; flex-direction: column; align-items: center; gap: var(--w-space-3); }
 .a-qr img { width: min(100%, 300px); height: auto; background: #fff; padding: var(--w-space-3); border-radius: var(--w-radius-lg); image-rendering: pixelated; }
-.a-map { height: 280px; border-radius: var(--w-radius-lg); overflow: hidden; border: 1px solid var(--w-border); }
-.leaflet-container { font-family: inherit; }
+/* The map of the point form, in the app's tokens in both themes. Leaflet's stylesheet arrives later, with the map's own file, so a rule
+   that overrides one of its rules names .a-map.leaflet-container too, to outrank it. */
+.a-map { height: 280px; border-radius: var(--w-radius-lg); overflow: hidden; border: 1px solid var(--w-border); background: var(--w-surface-2); }
+/* While the map's file downloads, one block stands for its "my location now" button (48px, .w-btn--small), the form's gap and the map. */
+.a-map--loading { display: grid; place-items: center; height: calc(48px + var(--w-space-4) + 280px); }
+.a-map.leaflet-container { font-family: inherit; background: var(--w-surface-2); }
+.a-map.leaflet-container .leaflet-bar { border: 1px solid var(--w-border); border-radius: var(--w-radius-sm); box-shadow: var(--w-shadow); overflow: hidden; }
+.a-map.leaflet-container .leaflet-bar a {
+  width: 44px; height: 44px; line-height: 44px; border-block-end: 1px solid var(--w-border);
+  background: var(--w-surface); color: var(--w-text); font-family: inherit; font-size: var(--w-font-3xl); font-weight: var(--w-weight-medium);
+}
+.a-map.leaflet-container .leaflet-bar a:last-child { border-block-end: 0; }
+.a-map.leaflet-container .leaflet-bar a.leaflet-disabled { background: var(--w-surface); color: var(--w-text-3); }
+/* The bar clips its buttons to its corners, so the focus ring is drawn inside the button. */
+.a-map.leaflet-container .leaflet-bar a:focus-visible { outline-offset: calc(-1 * var(--w-space-1)); }
+@media (hover: hover) { .a-map.leaflet-container .leaflet-bar a:hover { background: var(--w-surface-3); } }
+/* The pin (L.divIcon in MapPicker.jsx): the primary colour with an edge and a dot in the colour that goes on it. A finger that drags it
+   moves the pin, not the page. The radius circle is the same colour (CSS outranks the colour attributes that Leaflet writes). */
+.a-map-pin { color: var(--w-primary); touch-action: none; }
+.a-map-pin svg { display: block; width: 100%; height: 100%; }
+.a-map-pin path { fill: currentColor; stroke: var(--w-on-primary); stroke-width: 2px; }
+.a-map-pin circle { fill: var(--w-on-primary); }
+.a-map-ring { stroke: var(--w-primary); fill: var(--w-primary); }
 
 /* ----- printed signs ----- */
 /* The sheet exists only while signs are being printed (PrintSheet adds .is-printing to .a-app), so an ordinary
