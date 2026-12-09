@@ -127,6 +127,22 @@ async function inEachLanguage(page, take) {
 
 const person = { name: SIGN_IN.provider.name.slice(0, 25), password: SIGN_IN.provider.password } // the first words are enough to find the button
 
+/**
+ * The fold of a result screen (D11 of the design and UX loop): the main button, and the company in its box under the name, stay on the
+ * screen however long the names are. The chip that names the person stops at two lines for the name and one for the company, so the
+ * worst case does not push "Done" below the fold of a 390 x 844 phone. Prints the two numbers (the bottom edge of each, in pixels).
+ */
+async function expectMainButtonAndCompanyOnScreen(page, code) {
+  const button = page.getByRole('button', { name: DICTS[code]['checkin.done'] })
+  await expect(button).toBeVisible()
+  const done = await button.boundingBox()
+  const company = await page.locator('.w-chip:not(.w-chip--point) bdi').last().boundingBox()
+  const height = page.viewportSize().height
+  console.log(`  fold ${code}: main button bottom ${Math.round(done.y + done.height)}, company bottom ${Math.round(company.y + company.height)}, of ${height}`)
+  expect(done.y + done.height, `${code}: the main button is inside the screen`).toBeLessThanOrEqual(height)
+  expect(company.y + company.height, `${code}: the company is inside the screen`).toBeLessThanOrEqual(height)
+}
+
 test.describe('provider app', () => {
   test.use(PROVIDER_PHONE)
 
@@ -155,12 +171,7 @@ test.describe('provider app', () => {
     await signIn(page, person, he)
     await expect(page.getByRole('heading', { name: he['checkin.success.title'] })).toBeVisible()
     await inEachLanguage(page, async (code) => {
-      // The main button of the screen stays on the screen however long the names are (D11 of the design and UX loop): the chip that names
-      // the person stops at two lines, so a name of the worst case does not push "Done" below the fold of a 390 x 844 phone.
-      const button = page.getByRole('button', { name: DICTS[code]['checkin.done'] })
-      await expect(button).toBeVisible()
-      const done = await button.boundingBox()
-      expect(done.y + done.height, `${code}: the main button is inside the screen`).toBeLessThanOrEqual(page.viewportSize().height)
+      await expectMainButtonAndCompanyOnScreen(page, code)
       await shotBothThemes(page, `provider-${code}-recorded`)
     })
 
@@ -178,7 +189,10 @@ test.describe('provider app', () => {
     try {
       await page.goto(`/scan?code=${POINTS.lobby}`)
       await expect(page.getByRole('heading', { name: he['checkin.queued.title'] })).toBeVisible()
-      await inEachLanguage(page, (code) => shotBothThemes(page, `provider-${code}-saved-on-phone`))
+      await inEachLanguage(page, async (code) => {
+        await expectMainButtonAndCompanyOnScreen(page, code)
+        await shotBothThemes(page, `provider-${code}-saved-on-phone`)
+      })
     } finally {
       await context.setOffline(false)
     }
