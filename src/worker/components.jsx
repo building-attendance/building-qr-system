@@ -423,6 +423,20 @@ export function ResultView({ result, pointName, provider, onDone, onRetry }) {
       v = { tone: 'info', Icon: IconCheck, title: t('checkin.duplicate.title'), body: t('checkin.duplicate.body', { point, time: time(result.scan.checked_in_at) }), done: true }
       break
     case 'queued':
+      // refused: the point requires the location and the visit has no position that the server can use, so it will be refused
+      // when it is sent. It is drawn as the refusal with a signal ("needs the location", with "try again" first), and keeps the
+      // "no signal" chip, which is true too. It will not count either way, but the screen still says what the app did with the scan
+      // (docs/design.md S2), in plain text after the advice and never as "it will be sent", which would read as if it will count:
+      // kept on the phone for the committee to see, or, when the phone could not keep it, to leave the app open. The two sentences
+      // share the body's paragraph: a paragraph of its own cost about 150 bytes of the provider app's budget.
+      if (result.refused) {
+        v = {
+          tone: 'danger', Icon: IconPinOff, title: t('checkin.notRecorded'), reason: t('checkin.needLocation.title'), retry: true,
+          chip: t('checkin.queued.chip'),
+          body: `${t(result.locationReason === 'denied' ? 'checkin.needLocation.denied' : 'checkin.needLocation.body')} ${t(result.persisted === false ? 'checkin.queuedTemp.body' : 'checkin.queued.refusedKept')}`,
+        }
+        break
+      }
       // persisted=false: the phone refused to store it, so it survives only while this page stays open.
       v = {
         tone: 'warn', Icon: IconPhoneCheck, title: t('checkin.queued.title'), done: true,

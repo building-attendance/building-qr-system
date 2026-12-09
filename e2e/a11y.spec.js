@@ -265,6 +265,15 @@ test.describe('provider app', () => {
     await expect(page.getByRole('button', { name: he['home.syncNow'] })).toBeVisible() // two visits are waiting
     await scanBothThemes(page, 'provider he: home with visits waiting to be sent')
 
+    // The lobby above is an optional point, so the server may still accept that visit. At a point that requires the location
+    // (the gym), a visit with no position is refused for certain: it is still saved, and the screen is the refusal, with the
+    // "no signal" chip.
+    await page.goto(scanLink(POINTS.gym))
+    await expect(page.getByRole('heading', { name: he['checkin.notRecorded'] })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText(he['checkin.queued.chip'])).toBeVisible()
+    await scanBothThemes(page, 'provider he: check-in saved on the phone at a point that requires the location, without a position')
+    await page.getByRole('button', { name: he['checkin.back'] }).click()
+
     // the network is back and the server counts the visits
     syncAnswer = answerEveryone('accepted')
     await page.getByRole('button', { name: he['home.syncNow'] }).click()

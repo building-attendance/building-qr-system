@@ -18,7 +18,7 @@ function setup({ apiImpl, fix = { fix: { lat: 1, lng: 2, accuracy: 10 }, reason:
   const getFix = vi.fn(async () => fix)
   const apiFn = vi.fn(apiImpl)
   const deps = { api: apiFn, getFix, queue, newId: () => 'scan-id-1', now: () => new Date('2026-09-30T05:12:00Z') }
-  return { queue, getFix, apiFn, run: (point = { gps_mode: 'optional' }, onPhase) => performCheckIn({ code: 'BQR-abc123', point, session, deps, onPhase }) }
+  return { queue, getFix, apiFn, deps, run: (point = { gps_mode: 'optional' }, onPhase) => performCheckIn({ code: 'BQR-abc123', point, session, deps, onPhase }) }
 }
 
 describe('performCheckIn', () => {
@@ -94,6 +94,43 @@ describe('performCheckIn', () => {
         const r = await setup({ apiImpl: offline, fix }).run(point)
         expect(r, `${point.gps_mode}, accuracy ${fix.fix?.accuracy}`).toMatchObject({ kind: 'queued', located })
       }
+    }
+  })
+
+  it('a saved visit is refused for certain only at a point that the phone knows to require the location, with no usable position', async () => {
+    // The server refuses such a visit when it is sent (server/scanLogic.js), so the screen says so. A point that the phone does not know
+    // (undefined), an optional one and one that does not check the location may still be accepted: they keep "may refuse".
+    const offline = async () => { throw new ApiError(0, 'timeout') }
+    const usable = { fix: { lat: 1, lng: 2, accuracy: 10, age_s: 0 }, reason: null }
+    const limit = { fix: { lat: 1, lng: 2, accuracy: GPS_MAX_USABLE_ACCURACY_M, age_s: 0 }, reason: null }
+    const vague = { fix: { lat: 1, lng: 2, accuracy: GPS_MAX_USABLE_ACCURACY_M + 1, age_s: 0 }, reason: null }
+    const nothing = { fix: null, reason: 'timeout' }
+    const denied = { fix: null, reason: 'denied' }
+    // the server rounds the accuracy before it compares (server/scanLogic.js): this one is still usable there
+    const roundsToLimit = { fix: { lat: 1, lng: 2, accuracy: GPS_MAX_USABLE_ACCURACY_M + 0.4, age_s: 0 }, reason: null }
+    const cases = [
+      [{ gps_mode: 'required' }, roundsToLimit, false, null],
+      [{ gps_mode: 'required' }, vague, true, null],
+      [{ gps_mode: 'required' }, nothing, true, 'timeout'],
+      [{ gps_mode: 'required' }, denied, true, 'denied'],
+      [{ gps_mode: 'required' }, usable, false, null],
+      [{ gps_mode: 'required' }, limit, false, null],
+      [{ gps_mode: 'optional' }, vague, false, null],
+      [{ gps_mode: 'optional' }, nothing, false, 'timeout'],
+      [{ gps_mode: 'none' }, nothing, false, null], // no position is asked for, so there is no reason either
+      [undefined, vague, false, null],
+      [undefined, nothing, false, 'timeout'],
+      [null, nothing, false, 'timeout'],
+    ]
+    for (const [point, fix, refused, locationReason] of cases) {
+      const t = setup({ apiImpl: offline, fix })
+      const r = await performCheckIn({ code: 'BQR-abc123', point, session, deps: t.deps }) // not t.run: it reads no point as an optional one
+      const label = `${point?.gps_mode ?? 'unknown point'}, ${fix.fix ? `accuracy ${fix.fix.accuracy}` : fix.reason}`
+      expect(r, label).toMatchObject({ kind: 'queued', refused, locationReason })
+      // still saved and sent as before: the same item in the queue, whatever the screen says
+      expect(t.queue.list('prov-1'), label).toEqual([
+        { id: 'scan-id-1', code: 'BQR-abc123', client_time: '2026-09-30T05:12:00.000Z', gps: point?.gps_mode === 'none' ? null : fix.fix, provider_id: 'prov-1', saved_at: '2026-09-30T05:12:00.000Z' },
+      ])
     }
   })
 
