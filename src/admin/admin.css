@@ -146,7 +146,9 @@ html[dir='ltr'] .a-email__piece { text-align: start; }
    in WebKit on the Agent screen at 360px (the pill measured 40px above the end of the description; the cause was not found). So the root has
    no padding at the top, and each control that the keyboard can focus in the main column has a scroll margin instead, which moves only where a
    scroll to that control stops: the row, its gap and what the notch adds to its padding, so that the control is wholly below the row (WCAG
-   2.4.11). The dialogs and sheets are not in the main column (they are rendered in the page's end, and scroll in their own box), so the row is not over them. */
+   2.4.11). WebKit does not use the margin when it scrolls to a text field, so the shell scrolls to a text field by itself (`revealField` in
+   src/pages/AdminApp.jsx). The dialogs and sheets are not in the main column (they are rendered in the page's end, and scroll in their own
+   box), so the row is not over them. */
 @media (max-width: 1023px) {
   html:has(.a-tabbar) { scroll-padding-block-end: calc(var(--w-layout-tabbar-clearance) + env(safe-area-inset-bottom)); }
   .a-main :is(a[href], button, input, select, textarea, summary, [tabindex]) {
