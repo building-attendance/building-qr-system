@@ -86,6 +86,17 @@ function MoreSheet({ tab, onGo, onClose }) {
   )
 }
 
+// A text field that takes the focus is shown whole, clear of the sticky top row of a phone (WCAG 2.4.11). The browser scrolls to what it focuses,
+// and the scroll margin of the controls (.a-main in admin.css) keeps that clear of the row, but WebKit (every browser of an iPhone) scrolls to
+// the line of text inside a text field and not to the field, so the margin never counts: the field stopped 16px above the screen, under the row.
+// Here the field itself is scrolled into view, whoever moved the focus (a refused save, the keyboard), in the next frame: after the browser's
+// own scroll, and before anything is painted. A field that is already clear stays where it is, so nothing moves in the other browsers. A field
+// that is being pressed is left alone, because the page must not move under a finger or a mouse. The dialogs of the screens are inside `main`
+// for React, so their fields come here too and are shown whole in the dialog's own scroll. (jsdom, in the component tests, has no scrollIntoView.)
+const revealField = ({ target }) => {
+  if (target.matches('input:not(:active), textarea:not(:active)')) requestAnimationFrame(() => target.scrollIntoView?.({ block: 'nearest' }))
+}
+
 // The brand: the building's name when the committee set one (kept to a few lines by CSS, an 80 character name included), else the name of
 // the app, and under it what the app is. It is the same text in the side rail of a computer and in the top bar of a phone, and the end of
 // the window title.
@@ -174,7 +185,7 @@ function Shell({ admin, onSignedOut }) {
         <AccountMenu admin={admin} onSignOut={signOut} where="top" />
       </header>
 
-      <main className="a-main" ref={mainRef} tabIndex={-1} style={{ outline: 'none' }}>
+      <main className="a-main" ref={mainRef} tabIndex={-1} onFocus={revealField} style={{ outline: 'none' }}>
         {updateReady && (
           <div className="w-banner" role="status" style={{ marginBlockEnd: 'var(--w-space-4)' }}>
             <IconRefresh />

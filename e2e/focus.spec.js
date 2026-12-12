@@ -89,7 +89,8 @@ test.describe('the committee app', () => {
 
 // WCAG 2.4.11: on a phone the sticky top row (.a-top) is over the top of the page and the floating tab bar over its bottom, and a control that
 // the keyboard focuses must not stand under either. The bottom is the scroll padding of the root and the top the scroll margin of the controls
-// of the main column (src/admin/admin.css): this is the test of both, at the phone of the committee's pictures.
+// of the main column (src/admin/admin.css): this is the test of both, at the phone of the committee's pictures. A text field needs more in WebKit,
+// whoever moves the focus to it (the keyboard, or the code after a refused save): `revealField` in src/pages/AdminApp.jsx, the last tests here.
 test.describe('what the keyboard focuses on a phone is clear of the top row and the tab bar', () => {
   test.beforeEach(({ page }) => allowConsoleErrors(page, /status of 401/))
 
@@ -106,7 +107,7 @@ test.describe('what the keyboard focuses on a phone is clear of the top row and 
     }
     const el = document.activeElement
     const box = el.getBoundingClientRect()
-    const name = el.getAttribute('aria-label') || el.textContent.trim().slice(0, 40) || el.tagName
+    const name = el.getAttribute('aria-label') || el.labels?.[0]?.textContent.trim() || el.textContent.trim().slice(0, 40) || el.tagName
     return {
       name: `<${el.tagName.toLowerCase()}> "${name}"`,
       inMain: !!el.closest('.a-main'),
@@ -115,6 +116,7 @@ test.describe('what the keyboard focuses on a phone is clear of the top row and 
       rowBottom: document.querySelector('.a-top').getBoundingClientRect().bottom,
       barTop: document.querySelector('.a-tabbar').getBoundingClientRect().top,
       scrollY: window.scrollY,
+      hit: document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === el,
     }
   })
 
@@ -216,5 +218,69 @@ test.describe('what the keyboard focuses on a phone is clear of the top row and 
       expect(inMain, 'the walk went through the controls of the list').toBeGreaterThan(POINTS_MADE)
       expect(highestScroll, 'the walk went down the page').toBeGreaterThan(640)
     })
+  })
+
+  /** Opens the Settings screen and gives the text fields of its building form. At the page's end the first of them are above the screen. */
+  async function openBuildingForm(page) {
+    await page.setViewportSize({ width: 360, height: 640 })
+    await adminSignIn(page, 'settings')
+    const field = (label) => page.getByLabel(label, { exact: true })
+    const fields = { name: field('שם הבניין'), address: field('כתובת הבניין'), contact: field('פרטי קשר לפניות בנושא פרטיות') }
+    await expect(fields.name).toBeVisible()
+    return fields
+  }
+  /** Scrolls on to the end of the page, as a person does, once the scroll of the last focus is over (it comes a frame after the focus). */
+  async function toTheEnd(page) {
+    await whereFocus(page)
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  }
+
+  test('a refused save shows the refused field clear of the top row', async ({ page }) => {
+    const { name } = await openBuildingForm(page)
+    await name.fill('בניין\tהדוגמה') // a character that cannot be saved: the server is not asked, and the shared building keeps its name
+    await toTheEnd(page)
+    const start = await name.evaluate((el) => document.querySelector('.a-top').getBoundingClientRect().bottom - el.getBoundingClientRect().top)
+    expect(start, 'the field starts above the end of the row').toBeGreaterThan(0)
+    await page.getByRole('button', { name: 'שמירה', exact: true }).click()
+    await expect(page.getByRole('alert').filter({ hasText: 'השם מכיל תווים שאי אפשר לשמור' })).toBeVisible()
+    await expect(name).toBeFocused()
+    const at = await whereFocus(page)
+    expectClear(at, 'the refusal')
+    expect(at.hit, 'the field is what stands at its centre, and nothing over it').toBe(true)
+  })
+
+  test('Shift+Tab to a text field never leaves it under the top row', async ({ page }) => {
+    const { name, address, contact } = await openBuildingForm(page)
+    for (const [from, to] of [[contact, address], [address, name]]) {
+      await from.focus()
+      await toTheEnd(page) // the person has scrolled on since
+      await page.keyboard.press('Shift+Tab')
+      await expect(to).toBeFocused()
+      expectClear(await whereFocus(page), 'Shift+Tab')
+    }
+  })
+
+  test('a refused save in a dialog shows the whole refused field, and the page behind stays where it is', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 })
+    await adminSignIn(page, 'points')
+    await page.getByRole('button', { name: 'נקודה חדשה', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'נקודה חדשה' })
+    const name = dialog.getByLabel('שם הנקודה')
+    await expect(name).toBeFocused()
+    await page.evaluate(() => window.scrollTo(0, 120))
+    const behind = await page.evaluate(() => window.scrollY)
+    expect(behind, 'the page behind can scroll').toBeGreaterThan(0)
+    await dialog.getByLabel('רדיוס (מטרים)').focus() // the other end of the form
+    await dialog.getByRole('button', { name: 'שמירה' }).click()
+    await expect(name).toHaveAttribute('aria-invalid', 'true')
+    await expect(name).toBeFocused()
+    await whereFocus(page) // waits for the scroll to end
+    const { top, edge, scrollY } = await name.evaluate((el) => {
+      let box = el.parentElement
+      while (box.scrollHeight <= box.clientHeight || getComputedStyle(box).overflowY === 'visible') box = box.parentElement // what scrolls the form
+      return { top: el.getBoundingClientRect().top, edge: box.getBoundingClientRect().top, scrollY: window.scrollY }
+    })
+    expect(top, `the field is wholly under the head of the dialog, which ends at ${edge}`).toBeGreaterThanOrEqual(edge)
+    expect(scrollY, 'the page behind the dialog did not move').toBe(behind)
   })
 })
