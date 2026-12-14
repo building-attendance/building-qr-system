@@ -164,7 +164,7 @@ jobs:
       DATABASE_URL_UNPOOLED: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - name: Harden the runner (audit only for now)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -240,7 +240,7 @@ jobs:
           # The action does not need the credential of the checkout: it removes it and gives git its own (the Claude GitHub
           # App's token), so that the code that Claude runs never holds the token of this job.
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       # Installed here, before the action starts, so that the install scripts of the dependencies run without the Claude token
@@ -255,7 +255,7 @@ jobs:
           git show origin/master:CLAUDE.md > /dev/null
 
       - name: Claude works on the task
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           # The owner's Pro or Max subscription, made by `claude setup-token`. Never an API key: the project pays for none.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -310,7 +310,7 @@ jobs:
       pull-requests: read # the head of the pull request, after the run
     steps:
       - name: Harden the runner (audit only for now)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
