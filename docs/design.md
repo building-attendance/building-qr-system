@@ -216,10 +216,13 @@ and the person is a quiet circle with their Google photo, or their initial when 
 - **Check:** `tests/admin-icon-buttons.test.js`, `e2e/admin.spec.js` (the headings), `tests/contrast.test.js`,
   `tests/components/member-face.test.jsx`, `e2e/admin-photo.spec.js`.
 
-**V6. The sign for "scan" is a frame of four corner brackets, in the apps and in the app icon, and the icon is that frame
-in white on the primary violet.**
-- **Why:** the earlier drawing of a QR code read as a grid of apps, and the Home Screen icon was still the old blue.
-- **Source:** this project; the owner's decision of 14/10/2026 (D13 of the redesign), made on his iPhone from four options.
+**V6. The sign for "scan" is a frame of four corner brackets, in the apps and in the app icon. The app icon is the
+owner's logo: that frame and a QR code inside it, in dark ink on a lavender shape, on cream.**
+- **Why:** the earlier drawing of a QR code read as a grid of apps, and the Home Screen icon was still the old blue. The
+  logo keeps the frame. Its three colours are its own (cream `#FCF4EE`, lavender `#BEA7FD`, ink `#27292D`), not the
+  app's primary violet.
+- **Source:** this project; the owner's decision of 14/10/2026 (D13 of the redesign), made on his iPhone from four
+  options, and his logo of 20/12/2026, traced from his picture into `public/pwa-512x512.svg`.
 - **Check:** `tests/pwa-icons.test.js`, `tests/png.test.js`; the signs inside the apps are `review` and `e2e/visual.spec.js`.
 
 ## Copy
