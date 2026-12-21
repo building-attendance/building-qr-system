@@ -18,7 +18,9 @@ Mark each item OK or write what you saw. Take a screenshot of anything that look
    `public/apple-touch-icon.png`. If you added the app before this icon existed, remove it and add it again: iOS keeps
    the icon it saw the first time. Whether iOS ever replaces the icon of an app that is already on the Home Screen is not
    confirmed (Apple's documentation is silent, and WebKit bug 216197 reports that it never does): after a release that
-   changes the icon, open the old copy and write down what the phone shows before you remove it.
+   changes the icon, open the old copy and write down what the phone shows before you remove it. What was seen: on
+   21/12/2026 (#422, v3.4.0) an iPhone still showed the old icon less than an hour after the new one went live, and the
+   new one once the app was removed and added again.
 2. [ ] Open it from the Home Screen: no Safari bar, the app fills the screen, and the first thing visible is the
    building name (when the committee set one) and address in the top bar.
 3. [ ] The status bar (time, battery) is readable against the app in both light and dark mode, and nothing is hidden
