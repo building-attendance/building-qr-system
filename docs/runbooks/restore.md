@@ -22,7 +22,9 @@ A Neon branch is a copy of the data at a moment, made in seconds and without tou
 - Neon console: the project, **Branches**, the production branch, **Create branch**, choose **Past data** (a point in time),
   and pick the time inside the window.
 - Neon CLI: `neon branches create` with the production branch as the parent and a timestamp. The exact flags differ
-  between CLI versions, so check them first with `neon branches create --help`.
+  between CLI versions, so check them first with `neon branches create --help`. A CLI that holds only a key for another
+  project (as on the first installation, ADR 0008) needs a sign-in for this: `neon auth --profile <name>`, then
+  `--profile <name>` on each command, and `neon profile remove <name>` when you are done.
 
 Name the branch so that it is clear what it is, for example `restore-check`. Its connection string is a secret: keep it in a
 file, never in a chat, an issue or a pull request.
@@ -239,7 +241,8 @@ see below). It never holds the connection string, the user or the password.
   `read -rs -p 'Connection string: ' BACKUP_DATABASE_URL; export BACKUP_DATABASE_URL`. In zsh:
   `read -rs 'BACKUP_DATABASE_URL?Connection string: '; export BACKUP_DATABASE_URL`. In PowerShell:
   `$env:BACKUP_DATABASE_URL = [System.Net.NetworkCredential]::new('', (Read-Host -AsSecureString 'Connection string')).Password`.
-  A scheduled task cannot answer a prompt, so for the daily task use the Neon CLI, which needs no string. That database must carry the marker `production` (see "What runs"); a database that was never
+  A scheduled task cannot answer a prompt, so for the daily task use the Neon CLI, which needs no string, or run the task
+  under an account of its own that reads the string from a file only it can open (see "Under an account of its own" below). That database must carry the marker `production` (see "What runs"); a database that was never
   deployed to production by this project has none, and the backup refuses it until the table
   `public.environment_marker (environment text)` holds a row `production`. Use one of the two, never both: when both are given the run stops (exit code 1, nothing is
   dumped) instead of letting one of them win, because a backup of the wrong database is worse than none.
@@ -479,6 +482,29 @@ is signed in. In the Task Scheduler window the same settings are on the **Settin
 ("Run only when user is logged on"). Run the task once by hand from the window and read `backup.log` before you rely on it.
 If the run is refused because another account can change the backup folder or a folder above it (the first item of "Who can
 read them"), the backup folder must move into your own profile. Nothing about `TEMP` is needed.
+
+**Under an account of its own.** The task above runs as the person who signs in, so what that account holds (a Neon CLI
+signed in to production, the backup folder) is in the reach of every program it runs, an agent's session included. The
+first installation runs the backup under a standard local Windows account of its own instead (ADR 0008, Addendum
+15/12/2026): a task that runs as that account whether or not it is signed in; its own clone of the repository, in a folder
+that only it and the administrators can open; a launcher that reads three files that only it and the administrators
+can read (the direct connection string of a login that is a member of `backup_reader`, which reads every table and writes
+none, the heartbeat address and an issue token) into the run's environment, and starts the same command with `BACKUP_DATABASE_URL` in place of
+`--neon-project` and `--neon-role`; and a backup folder that the account writes and the owner can read, because a dump is
+encrypted and only the owner's private key opens it. The owner's own Neon CLI then needs no access to production at all.
+Its clone does not update itself: when `scripts/backup-db.mjs` or a file that it imports changes, the clone is updated as
+that account. Never run `git pull` there from an administrator's window: git would read a configuration that the account
+can change, with an administrator's rights. In the first installation the launcher updates the clone when an administrator
+asks for it, in a Command Prompt opened with "Run as administrator":
+
+```bat
+mkdir C:\bqr-backup\update-code-next-run && schtasks /Run /TN "building-qr daily backup (bqr-backup)"
+```
+
+Then the last line of `C:\bqr-backup-dumps\code-update.log` says `ok:` and the commit that the clone is at, which is the
+newest one on `master`. A line with `failed:` or `refused:` says why the clone did not move; the backup runs either way,
+with the code that the clone holds. When `mkdir` says that the folder is there already, an earlier request is still
+waiting: run only the `schtasks` part.
 
 **On Linux** a cron line does the same (`crontab -e`). Cron has a short `PATH`, so use full paths, or set `PATH` at
 the top of the crontab so that `node`, `neon`, `pg_dump` and `gh` are found:
