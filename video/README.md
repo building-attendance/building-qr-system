@@ -155,4 +155,6 @@ topic; [docs/video.md](../docs/video.md), "In a copy of the repository").
 
 The versions are pinned to exact numbers in `package.json` (all the `remotion` and `@remotion/*` packages to the same one), at
 least two weeks old when they were chosen. Update them on purpose, all together, and render once to see the video.
+The `overrides` entry lifts the `semver` 7.5.3 that Remotion pins to 7.8.6, which fixes GHSA-rfgr-cjwv-66j6. Remotion pins the
+fixed version itself from 4.0.551: remove the entry when you move to that version or later.
 The Rubik font (`@fontsource-variable/rubik`, SIL Open Font License) is the package that the app uses.
