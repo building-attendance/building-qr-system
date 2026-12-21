@@ -64,7 +64,7 @@ export default defineConfig({
         // Every phone downloads the precache when the app is installed and again with each new version, so it holds only
         // what the app shows. Every subset of the typeface (Rubik: Hebrew, Latin, Latin Extended, Cyrillic, Cyrillic
         // Extended, Arabic) stays, so that a provider who reads the app in Russian or Arabic keeps its type offline too
-        // (owner decision of 14/10/2026). The maskable icon (about 4 KB) is left out: the system fetches a launcher icon from
+        // (owner decision of 14/10/2026). The maskable icon (about 16 KB) is left out: the system fetches a launcher icon from
         // the manifest when the app is installed, and no page ever shows it, so offline use does not need it.
         globIgnores: ['**/pwa-maskable-*'],
         // API calls and CSV downloads must never be answered with the app shell.

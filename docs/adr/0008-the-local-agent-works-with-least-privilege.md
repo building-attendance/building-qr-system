@@ -86,6 +86,38 @@ Bad:
   25/10/2026 a session that prepared a step in the owner's Chrome saw the `app_login` password there (finding 7). It was
   rotated that evening (ADR 0004), and the entries deleted.
 
+## Addendum (15/12/2026): the backup left the owner's account
+
+- **The daily backup** runs only as `bqr-backup` since 12/12/2026: a standard local Windows account, a member of Users
+  only, with the task "building-qr daily backup (bqr-backup)", which runs whether or not anybody is signed in. It starts
+  daily, on every log on and unlock, and after a missed start, and its launcher backs up at most once in 20 hours. It runs
+  its own clone of `master` in `C:\bqr-backup\repo`, and the launcher reads three secrets from `C:\bqr-backup\secrets`
+  into the run's environment only: the direct connection string of the read-only login `backup_login`, the heartbeat
+  address and the issue token. The owner's account, and so a session, can neither read nor change `C:\bqr-backup`
+  (access denied, checked 15/12/2026). The encrypted dumps go to `C:\bqr-backup-dumps`, which the account writes and the
+  owner reads for a restore; the older dumps were moved there on 14/12/2026. The old task of the owner's account is
+  disabled since 12/12/2026, and the owner's user variable `BACKUP_HEARTBEAT_URL` was removed on 14/12/2026.
+- **The Neon CLI** of the owner's account holds only a project-scoped key for the non-production project since 15/12/2026.
+  The CLI minted it with `neon profile create DEFAULT --mint --project-id <non-production project id>`, which stored only
+  the key and revoked the browser sign-in that reached the organization of production. Checked the same day: it reaches
+  the non-production project and its branches, and it is refused on the production project ("project not found"), on the
+  list of projects and on the organization of production. Inside its project the key can change and delete everything (Neon gives such a key Editor rights).
+- So the item "Not done on 29/10/2026" of the consequences is done: no CLI, variable or file of the owner's Windows account
+  holds a credential of the production database any more. The owner's browser sessions of the consoles stay, as "One
+  Windows account" above says. A task on production, such as a restore drill, goes through the owner's Neon console, or through a
+  browser sign-in of the CLI in a profile of its own (`neon auth --profile <name>`), which is in a session's reach while it
+  exists and is removed right after (`neon profile remove <name>`).
+- **Updating the backup's copy of the code** (the owner's decision of 16/12/2026, in use since 21/12/2026). The account's
+  password was replaced on 26/10/2026 with a random one that nobody keeps (the task stores it), so `runas` cannot start a
+  command as the account, and Windows refused a second task for it without that password (tried on 16/12/2026). An
+  administrator's `git pull` in that folder is not the way either: git would read a configuration that the backup account
+  can change, with an administrator's rights. So the backup's launcher does it, on request: when an administrator has made
+  the folder `C:\bqr-backup\update-code-next-run`, the next run removes it, moves the clone forward to the `master` of
+  GitHub (fast-forward only, with no system or global git configuration and no hooks) before it reads any secret, writes the
+  result to `C:\bqr-backup-dumps\code-update.log`, and then goes on as usual, also when the update failed. An update takes
+  what is on `master`, so the rules that guard a merge guard it too, as they guard the production deployment. The first
+  one moved the clone from the `master` of 25/10/2026 to `30a7511` on 21/12/2026.
+
 ## Alternatives considered
 
 - **A machine account** (a GitHub user of its own with Write only): it has no admin bypass, so no token on the computer
