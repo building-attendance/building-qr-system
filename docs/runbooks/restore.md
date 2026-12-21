@@ -494,7 +494,17 @@ none, the heartbeat address and an issue token) into the run's environment, and 
 encrypted and only the owner's private key opens it. The owner's own Neon CLI then needs no access to production at all.
 Its clone does not update itself: when `scripts/backup-db.mjs` or a file that it imports changes, the clone is updated as
 that account. Never run `git pull` there from an administrator's window: git would read a configuration that the account
-can change, with an administrator's rights.
+can change, with an administrator's rights. In the first installation the launcher updates the clone when an administrator
+asks for it, in a Command Prompt opened with "Run as administrator":
+
+```bat
+mkdir C:\bqr-backup\update-code-next-run && schtasks /Run /TN "building-qr daily backup (bqr-backup)"
+```
+
+Then the last line of `C:\bqr-backup-dumps\code-update.log` says `ok:` and the commit that the clone is at, which is the
+newest one on `master`. A line with `failed:` or `refused:` says why the clone did not move; the backup runs either way,
+with the code that the clone holds. When `mkdir` says that the folder is there already, an earlier request is still
+waiting: run only the `schtasks` part.
 
 **On Linux** a cron line does the same (`crontab -e`). Cron has a short `PATH`, so use full paths, or set `PATH` at
 the top of the crontab so that `node`, `neon`, `pg_dump` and `gh` are found:

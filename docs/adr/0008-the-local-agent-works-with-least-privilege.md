@@ -107,12 +107,16 @@ Bad:
   Windows account" above says. A task on production, such as a restore drill, goes through the owner's Neon console, or through a
   browser sign-in of the CLI in a profile of its own (`neon auth --profile <name>`), which is in a session's reach while it
   exists and is removed right after (`neon profile remove <name>`).
-- **Still open: updating the backup's copy of the code.** Its clone is at the `master` of 25/10/2026. Of what
-  `scripts/backup-db.mjs` imports, only a day format of the date picker in `shared/datetime.js` has changed since, and the
-  backup does not use it (checked 15/12/2026). On 26/10/2026 the account's password was replaced with a
-  random one that nobody keeps (the task stores it), so `runas` cannot start a command as the account. An administrator's
-  `git pull` in that folder is not the way either: git would read a configuration that the backup account can change,
-  with an administrator's rights. How the copy is updated is the owner's decision, recorded here when it is made.
+- **Updating the backup's copy of the code** (the owner's decision of 16/12/2026, in use since 21/12/2026). The account's
+  password was replaced on 26/10/2026 with a random one that nobody keeps (the task stores it), so `runas` cannot start a
+  command as the account, and Windows refused a second task for it without that password (tried on 16/12/2026). An
+  administrator's `git pull` in that folder is not the way either: git would read a configuration that the backup account
+  can change, with an administrator's rights. So the backup's launcher does it, on request: when an administrator has made
+  the folder `C:\bqr-backup\update-code-next-run`, the next run removes it, moves the clone forward to the `master` of
+  GitHub (fast-forward only, with no system or global git configuration and no hooks) before it reads any secret, writes the
+  result to `C:\bqr-backup-dumps\code-update.log`, and then goes on as usual, also when the update failed. An update takes
+  what is on `master`, so the rules that guard a merge guard it too, as they guard the production deployment. The first
+  one moved the clone from the `master` of 25/10/2026 to `30a7511` on 21/12/2026.
 
 ## Alternatives considered
 
