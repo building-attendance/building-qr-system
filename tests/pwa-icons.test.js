@@ -28,9 +28,9 @@ function decodePng(file) {
   return { width, height, at: (x, y) => [...rgba.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)] }
 }
 
-// The artwork's own violet (BRAND in scripts/make-icons.mjs, #5B4BDB): the background of every icon, and the colour of the
+// The logo's own cream (BACKGROUND in scripts/make-icons.mjs, #FCF4EE): the background of every icon, and the colour of the
 // corners of the two that are a full square.
-const VIOLET = [91, 75, 219]
+const CREAM = [252, 244, 238]
 
 describe('PNG icons', () => {
   it('are real PNG files of the sizes they are named and listed for', () => {
@@ -59,32 +59,31 @@ describe('PNG icons', () => {
     expect(fs.existsSync(path.join(root, 'public', 'pwa-512x512.svg'))).toBe(true)
   })
 
-  // iOS paints a see-through pixel of its Home Screen icon black, so that file is a full square on the violet. The two icons of the
-  // manifest keep the artwork's rounded corners: see-through outside them, the violet inside. (e2e/pwa.spec.js checks the same
+  // iOS paints a see-through pixel of its Home Screen icon black, so that file is a full square on the cream. The two icons of the
+  // manifest keep the artwork's rounded corners: see-through outside them, the cream inside. (e2e/pwa.spec.js checks the same
   // on what a browser decodes; this reads the files, whichever way scripts/png.mjs wrote them.)
-  it('the Home Screen icon is violet to the edge with no see-through pixel, and the two manifest icons have see-through rounded corners', () => {
+  it('the Home Screen icon is cream to the edge with no see-through pixel, and the two manifest icons have see-through rounded corners', () => {
     const home = decodePng('apple-touch-icon.png')
     for (let y = 0; y < home.height; y++) for (let x = 0; x < home.width; x++) if (home.at(x, y)[3] !== 255) throw new Error(`apple-touch-icon.png is see-through at ${x},${y}`)
     const last = home.width - 1
-    for (const [x, y] of [[0, 0], [last, 0], [0, last], [last, last]]) expect(home.at(x, y), `the corner ${x},${y} of the Home Screen icon`).toEqual([...VIOLET, 255])
+    for (const [x, y] of [[0, 0], [last, 0], [0, last], [last, last]]) expect(home.at(x, y), `the corner ${x},${y} of the Home Screen icon`).toEqual([...CREAM, 255])
     for (const [file, size] of [['pwa-192x192.png', 192], ['pwa-512x512.png', 512]]) {
       const icon = decodePng(file)
       for (const [x, y] of [[0, 0], [size - 1, 0], [0, size - 1], [size - 1, size - 1]]) expect(icon.at(x, y)[3], `the corner ${x},${y} of ${file}`).toBe(0)
-      expect(icon.at(0, size / 2), `the middle of the left edge of ${file}`).toEqual([...VIOLET, 255])
+      expect(icon.at(0, size / 2), `the middle of the left edge of ${file}`).toEqual([...CREAM, 255])
     }
   })
 
-  // The icon is the app's primary violet and white, nothing else: a colour of an older logo (the old blue) left in
-  // one of the files would show on a Home Screen or in a browser tab.
-  it('are drawn in the one violet of the app and in white, in the script, in both SVGs and in the stylesheet', () => {
-    const brand = /const BRAND = '(#[0-9A-Fa-f]{6})'/.exec(text('scripts', 'make-icons.mjs'))?.[1]
-    expect(brand?.toUpperCase(), 'the colour that the script paints behind the artwork').toBe('#5B4BDB')
-    expect(text('src', 'ui', 'ui.css').toLowerCase(), 'it is the primary colour of the light theme').toContain(`--w-primary: ${brand.toLowerCase()};`)
+  // The icon is the logo's three colours and nothing else (rule V6 of docs/design.md): a colour of an older logo (the violet
+  // and white, or the old blue) left in one of the files would show on a Home Screen or in a browser tab.
+  it('are drawn in the three colours of the logo, in the script and in both SVGs', () => {
+    const background = /const BACKGROUND = '(#[0-9A-Fa-f]{6})'/.exec(text('scripts', 'make-icons.mjs'))?.[1]
+    expect(background?.toUpperCase(), 'the colour that the script paints behind the artwork').toBe('#FCF4EE')
     for (const file of ['pwa-512x512.svg', 'pwa-192x192.svg']) {
       const svg = text('public', file)
-      expect(svg, `${file} has the brand colour behind the artwork`).toMatch(new RegExp(`<rect width="512" height="512" rx="80" fill="${brand}"/>`, 'i'))
+      expect(svg, `${file} has the cream behind the artwork`).toMatch(new RegExp(`<rect width="512" height="512" rx="80" fill="${background}"/>`, 'i'))
       const colours = [...svg.matchAll(/\b(?:fill|stroke)="([^"]*)"/g)].map((match) => match[1].toLowerCase())
-      expect(new Set(colours), `${file} paints only the brand violet and white`).toEqual(new Set([brand.toLowerCase(), '#fff', 'none']))
+      expect(new Set(colours), `${file} paints only the cream, the lavender and the dark ink`).toEqual(new Set(['#fcf4ee', '#bea7fd', '#27292d']))
     }
   })
 })
@@ -99,7 +98,7 @@ describe('the maskable icon', () => {
     const config = text('vite.config.js')
     expect(config).toContain("{ src: 'pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }")
     const script = text('scripts', 'make-icons.mjs')
-    expect(script).toMatch(/file: 'pwa-maskable-512x512\.png', size: 512, background: BRAND/)
+    expect(script).toMatch(/file: 'pwa-maskable-512x512\.png', size: 512, background: BACKGROUND/)
   })
 
   it('is a full square without one transparent pixel, because a launcher paints transparent pixels in its own colour', () => {
@@ -109,12 +108,12 @@ describe('the maskable icon', () => {
     for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (icon.at(x, y)[3] !== 255) see.push([x, y])
     expect(see, 'pixels that are not fully opaque').toEqual([])
     const last = SIZE - 1
-    for (const [x, y] of [[0, 0], [last, 0], [0, last], [last, last]]) expect(icon.at(x, y), `the corner ${x},${y}`).toEqual([...VIOLET, 255])
+    for (const [x, y] of [[0, 0], [last, 0], [0, last], [last, last]]) expect(icon.at(x, y), `the corner ${x},${y}`).toEqual([...CREAM, 255])
   })
 
-  // The artwork is a white scan frame (four corner brackets) with a QR inside it, drawn straight on the background: there is
-  // no tile, so the test looks at every pixel that is not the background. That is stricter than looking at a tile, because
-  // the frame's brackets are the part of the drawing that reaches farthest from the centre.
+  // The artwork is a lavender shape with a dark scan frame (four corner brackets) and a QR inside it, drawn straight on the
+  // background: there is no tile, so the test looks at every pixel that is not the background. That is stricter than looking
+  // at a tile, because the edge of the lavender shape is the part of the drawing that reaches farthest from the centre.
   it('keeps all of its artwork inside the safe zone, and the artwork is there, centred and not tiny', () => {
     const icon = decodePng(FILE)
     let farthest = 0
@@ -122,8 +121,8 @@ describe('the maskable icon', () => {
     for (let y = 0; y < SIZE; y++) {
       for (let x = 0; x < SIZE; x++) {
         const pixel = icon.at(x, y)
-        // Blending the artwork's rounded violet corners over the same violet can be one level off in a channel: still the background
-        if (VIOLET.every((level, channel) => Math.abs(pixel[channel] - level) <= 2)) continue
+        // Blending the artwork's rounded cream corners over the same cream can be one level off in a channel: still the background
+        if (CREAM.every((level, channel) => Math.abs(pixel[channel] - level) <= 2)) continue
         // the far corner of the pixel, so that a pixel that only touches the circle with its corner counts as outside it
         farthest = Math.max(farthest, Math.hypot(Math.abs(x + 0.5 - SIZE / 2) + 0.5, Math.abs(y + 0.5 - SIZE / 2) + 0.5))
         left = Math.min(left, x)
@@ -133,9 +132,9 @@ describe('the maskable icon', () => {
       }
     }
     expect(right, 'the icon is not just one colour').toBeGreaterThan(left)
-    expect(farthest, 'every pixel that is not the background violet lies inside the centre circle of 80% of the width').toBeLessThanOrEqual(SAFE_RADIUS)
-    // the frame is a square that fills more than half of the width (the QR alone, without its frame, would be 30%): not
-    // shrunk to a speck, and in the middle
+    expect(farthest, 'every pixel that is not the background cream lies inside the centre circle of 80% of the width').toBeLessThanOrEqual(SAFE_RADIUS)
+    // the artwork fills more than half of the width and of the height (about 65% and 61%; the QR alone, without its frame
+    // and shape, would be about 32%): not shrunk to a speck, and in the middle
     expect(right - left + 1).toBeGreaterThanOrEqual(0.5 * SIZE)
     expect(bottom - top + 1).toBeGreaterThanOrEqual(0.5 * SIZE)
     expect(Math.abs(left + right + 1 - SIZE), 'centred left and right').toBeLessThanOrEqual(2)
