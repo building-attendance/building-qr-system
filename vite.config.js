@@ -24,6 +24,9 @@ export default defineConfig({
   // `define` is applied by `vite build` and by `vite dev` alike. Vitest reads vitest.config.js, not this file, so in a unit
   // test the value is missing and src/ui/build.js answers 'dev'.
   define: { 'import.meta.env.VITE_APP_BUILD': JSON.stringify(appBuild) },
+  // Only an E2E run with a schema of its own sets this (playwright.config.js): Vite keeps its lock of one build and one
+  // preview per project in this folder, so two such runs need two folders. Not set: Vite's own default, node_modules/.vite.
+  cacheDir: process.env.E2E_VITE_CACHE_DIR || undefined,
   plugins: [
     react(),
     VitePWA({

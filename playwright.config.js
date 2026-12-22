@@ -15,8 +15,9 @@ import { e2eSettings } from './scripts/e2e-config.mjs'
 // A second run needs a different value for ALL THREE, for example
 //   E2E_APP_PORT=3200 E2E_API_PORT=3201 E2E_SCHEMA=e2e_b npx playwright test --project=iphone-webkit
 // A port that is taken fails the run at once, but a schema that two runs share does not: each would drop the other's data.
-// A run with another schema also keeps its build, traces and report under node_modules/.cache/bqr-e2e/<schema>, so that
-// two runs do not empty each other's `dist`. An invalid value stops the run here, before anything starts.
+// A run with another schema also keeps its build, traces, report and Vite cache under node_modules/.cache/bqr-e2e/<schema>, so
+// that two runs do not empty each other's `dist` and Vite's lock (one build and one preview per cache folder) does not refuse
+// the second. An invalid value stops the run here, before anything starts.
 const { appPort: APP_PORT, apiPort: API_PORT, schema: SCHEMA, paths } = e2eSettings()
 // What the child processes (the API, the preview, the seed) get, on top of the environment they inherit.
 const RUN_ENV = { E2E_APP_PORT: String(APP_PORT), E2E_API_PORT: String(API_PORT), E2E_SCHEMA: SCHEMA }
@@ -83,7 +84,8 @@ export default defineConfig({
       // The production build, because the service worker only exists there. vite.config.js proxies /api to API_PORT.
       command: `${BUILD} && ${PREVIEW}`,
       url: `http://localhost:${APP_PORT}`,
-      env: { ...RUN_ENV, API_PORT: String(API_PORT) },
+      // E2E_VITE_CACHE_DIR (vite.config.js) is set only for the run of another schema, like its build folder above.
+      env: { ...RUN_ENV, API_PORT: String(API_PORT), ...(paths.viteCacheDir ? { E2E_VITE_CACHE_DIR: paths.viteCacheDir } : {}) },
       reuseExistingServer: false,
       timeout: 180_000,
     },

@@ -5,6 +5,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { loadConfigFromFile } from 'vite'
 import {
   DEFAULT_API_PORT,
   DEFAULT_APP_PORT,
@@ -109,15 +110,16 @@ describe('a port', () => {
 
 describe('the folders of a run', () => {
   it('are the usual ones for the default schema, so CI finds its report and traces', () => {
-    expect(runPaths('e2e')).toEqual({ buildDir: 'dist', outputDir: 'test-results', reportDir: 'playwright-report' })
+    expect(runPaths('e2e')).toStrictEqual({ buildDir: 'dist', outputDir: 'test-results', reportDir: 'playwright-report' })
   })
 
   it('belong to the schema of any other run, under node_modules/.cache, so two runs do not share a build or a report', () => {
     const b = runPaths('e2e_b')
     const c = runPaths('e2e_c')
     expect(b.buildDir).toBe('node_modules/.cache/bqr-e2e/e2e_b/dist')
+    expect(b.viteCacheDir).toBe('node_modules/.cache/bqr-e2e/e2e_b/vite') // Vite's lock is in it: one build, one preview
     for (const dir of [...Object.values(b), ...Object.values(c)]) expect(dir.startsWith('node_modules/.cache/bqr-e2e/')).toBe(true)
-    expect(new Set([...Object.values(b), ...Object.values(c), ...Object.values(runPaths('e2e'))]).size).toBe(9)
+    expect(new Set([...Object.values(b), ...Object.values(c), ...Object.values(runPaths('e2e'))]).size).toBe(11)
   })
 })
 
@@ -147,6 +149,7 @@ describe('playwright.config.js', () => {
     expect(preview.command).toBe('npm run build && npx vite preview --port 3100 --strictPort')
     expect(preview.url).toBe('http://localhost:3100')
     expect(preview.env).toMatchObject({ API_PORT: '3101' })
+    expect(preview.env).not.toHaveProperty('E2E_VITE_CACHE_DIR') // Vite keeps its own cache folder, node_modules/.vite
     expect(config.outputDir).toBe('test-results')
     expect(config.reporter.at(-1)).toEqual(['html', { open: 'never', outputFolder: 'playwright-report' }])
   })
@@ -164,6 +167,7 @@ describe('playwright.config.js', () => {
       expect(server.env).toMatchObject({ API_PORT: '3201', E2E_APP_PORT: '3200', E2E_API_PORT: '3201', E2E_SCHEMA: 'e2e_b' })
       expect(server.reuseExistingServer).toBe(false)
     }
+    expect(preview.env.E2E_VITE_CACHE_DIR).toBe('node_modules/.cache/bqr-e2e/e2e_b/vite')
     expect(config.outputDir).toBe('node_modules/.cache/bqr-e2e/e2e_b/test-results')
     expect(config.reporter.at(-1)).toEqual(['html', { open: 'never', outputFolder: 'node_modules/.cache/bqr-e2e/e2e_b/playwright-report' }])
   })
@@ -172,6 +176,20 @@ describe('playwright.config.js', () => {
     await expect(loadConfig({ E2E_SCHEMA: 'public' })).rejects.toThrow(/E2E_SCHEMA "public" is refused/)
     await expect(loadConfig({ E2E_SCHEMA: 'dev_ui' })).rejects.toThrow(/is refused/)
     await expect(loadConfig({ E2E_APP_PORT: 'x' })).rejects.toThrow(/E2E_APP_PORT/)
+  })
+})
+
+describe('vite.config.js', () => {
+  const cacheDir = async () =>
+    (await loadConfigFromFile({ command: 'build', mode: 'production' }, `${root}vite.config.js`, root, 'silent')).config.cacheDir
+
+  it('takes the cache folder, where Vite keeps its lock, from the run, and leaves it to Vite when the run gives none', async () => {
+    vi.stubEnv('E2E_VITE_CACHE_DIR', runPaths('e2e_b').viteCacheDir)
+    expect(await cacheDir()).toBe('node_modules/.cache/bqr-e2e/e2e_b/vite')
+    for (const none of [undefined, '']) {
+      vi.stubEnv('E2E_VITE_CACHE_DIR', none)
+      expect(await cacheDir()).toBeUndefined()
+    }
   })
 })
 

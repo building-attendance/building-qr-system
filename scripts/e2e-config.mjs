@@ -73,13 +73,21 @@ export function parsePort(name, value, fallback) {
  * Where one run keeps its own build and its reports. A run with the default schema keeps the places that Playwright and Vite
  * use anyway (`dist`, `test-results`, `playwright-report`: CI uploads the last two). A run with another schema works in
  * node_modules/.cache (which git, ESLint and the text-rule tests already leave alone), in a folder named after its schema, so
- * that two runs in one worktree do not empty each other's build or overwrite each other's reports.
+ * that two runs in one worktree do not empty each other's build or overwrite each other's reports. It also gets a Vite cache
+ * folder of its own (`viteCacheDir`; the default run has none and keeps Vite's own, node_modules/.vite): since Vite 8.4
+ * `vite build` and `vite preview` hold a lock in <cache folder>/lock and refuse a second one of the same project, whatever
+ * its port and its build folder. Two runs that share a schema still share the lock, so Vite still refuses the second.
  * @param {string} schema  a name that parseE2eSchema accepted
  */
 export function runPaths(schema) {
   if (schema === DEFAULT_SCHEMA) return { buildDir: 'dist', outputDir: 'test-results', reportDir: 'playwright-report' }
   const base = `node_modules/.cache/bqr-e2e/${schema}`
-  return { buildDir: `${base}/dist`, outputDir: `${base}/test-results`, reportDir: `${base}/playwright-report` }
+  return {
+    buildDir: `${base}/dist`,
+    outputDir: `${base}/test-results`,
+    reportDir: `${base}/playwright-report`,
+    viteCacheDir: `${base}/vite`,
+  }
 }
 
 /**
