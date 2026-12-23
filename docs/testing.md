@@ -166,7 +166,9 @@ Two E2E runs can share a machine when each has its own app port, API port and sc
 `E2E_API_PORT` and `E2E_SCHEMA` (defaults 3100, 3101 and `e2e`; the rules for the values are in `scripts/e2e-config.mjs`).
 Give a second run a different value for all three, for example
 `E2E_APP_PORT=3200 E2E_API_PORT=3201 E2E_SCHEMA=e2e_b npx playwright test --project=iphone-webkit`; a run with another
-schema keeps its build and report under `node_modules/.cache/bqr-e2e/<schema>`. Runs that share a port are refused by the
+schema keeps its build, its report and its Vite cache under `node_modules/.cache/bqr-e2e/<schema>`. The cache folder is
+its own because Vite keeps a lock there and refuses a second build or preview of the same project ("Found another Vite
+build process for this project"). Runs that share a port are refused by the
 second one at once, but runs that share only a schema are not: each drops the other's data, and the seed starts before
 the ports bind, so a free port does not prove that no run is starting. Never share a schema.
 
