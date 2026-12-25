@@ -36,3 +36,6 @@
   the hooks in the settings file applies at once.
 - The working split: plan with Opus, execute with Sonnet, and the reviewer is Codex (ADR 0003,
   `docs/adr/0003-the-reviewer-is-from-another-vendor.md`).
+- A cloud thread of a Claude Project loads this file, the skills and the agents, and none of `.claude/settings.json`: no deny
+  rule, no edit hook and no stop gate runs there (Claude Code's Projects page, read 25/12/2026). What they refuse is still
+  refused. The `verify` skill says what to run in their place.
