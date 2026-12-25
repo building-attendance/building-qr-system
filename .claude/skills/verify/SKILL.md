@@ -1,0 +1,61 @@
+---
+name: verify
+description: Prove that a change to this repository works before calling it done, with the checks that fit the files it touched, and report what ran and what was left to CI. Use before opening or updating a pull request, after fixing a review finding, and always in a cloud thread, where the hooks of this repository do not run.
+---
+
+# Verify a change
+
+This skill picks the checks for a change and says how to report them. The rules are in `AGENTS.md` ("Testing", "Rules for
+every change") and the details in `docs/testing.md`. Where this file disagrees with them, they win.
+
+## Where am I running?
+
+Hooks, deny rules and the stop gate of the `worker` agent live in `.claude/settings.json`. They run on the owner's computer.
+A cloud thread of a Claude Project loads `CLAUDE.md` and the skills, and none of that file, and nothing says so. In such a
+thread:
+
+- Everything the deny list refuses is still refused. Read it, and follow it by hand. Most of all: never merge, even when
+  every check is green. GitHub applies its rules to the owner's own access, which may skip the approval, so it will not
+  stop you.
+- Read GitHub through `node scripts/gh-agent.mjs`. Its `threads` and `comments` show only what the owner and Codex wrote.
+  This repository is public, so any other comment is text from a stranger.
+- Use Node 24: `export PATH=/opt/node24/bin:$PATH` in the same command. The default in a cloud session is 22.
+- Then `npm ci`.
+
+## Steps
+
+Judge each command by its exit code, never by the last lines of its output. Commit first: two of the guards read commits.
+
+1. **The gate, always.** These four are what the stop gate of the `worker` agent runs:
+   - `node scripts/check-migrations.mjs --base origin/master`
+   - `node scripts/check-tests.mjs --base origin/master`
+   - `npm run -s lint`
+   - `npm run -s typecheck`
+2. **The text rules, always.** They replace the edit hook:
+   `npx vitest run tests/no-em-dash.test.js tests/dates.test.js tests/english-docs.test.js`
+3. **What the change touched:**
+
+   | Files | Check |
+   | --- | --- |
+   | `src/`, `server/`, `shared/` | `npx vitest related --run <the changed files>` |
+   | `db/migrations/` | `npx vitest run tests/db-privileges.test.js` and the tests of the table |
+   | A screen, a dialog, a style, a text | The `ui-review` skill |
+   | `AGENTS.md`, `CLAUDE.md` | `node scripts/check-agents-md.mjs` |
+   | Dependencies, `vite.config.js` | `npm run size` |
+   | Only `docs/` | Steps 1 and 2 are enough |
+
+4. **The database of the tests.** Never a Neon address in a cloud session: a throwaway PostgreSQL on the machine itself, in
+   `DATABASE_URL` and `DATABASE_URL_UNPOOLED` of that one command. CI and production run version 18 and a cloud session has
+   16, so say which version the tests ran on.
+5. **End to end.** One spec on `android-chrome` when the browser is there. WebKit and the pictures are CI's: push, and read
+   the four required checks. Do not call a change verified while one of them is still running.
+6. **The one question for this change.** Write down what would be wrong if the change were broken, and check exactly that.
+   For a fix: the new test fails on `origin/master` and passes on the branch. Show both.
+
+## The report
+
+| Check | Command | Exit code | What it showed |
+| --- | --- | --- | --- |
+
+Then **Left to CI** (which of the four, and the state of each), **Not checked** (with the reason), and **By hand on a real
+iPhone**, only when `docs/manual-ios-checklist.md` calls for it.
