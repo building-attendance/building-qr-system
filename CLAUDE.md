@@ -28,8 +28,9 @@
   `SOURCE.md` (where it came from, the pinned commit, any local change): a skill changes only in a pull request, like the
   code, and the agent loop never changes one (`.claude/` is a path it may not touch).
 - The project's subagents live in `.claude/agents/`, and like a skill, a subagent changes only in a pull request and
-  never in the agent loop. `worker` implements one task of a topic plan in its own worktree and opens it as a draft pull
-  request. Its stop gate, `scripts/hooks/worker-stop-gate.mjs`, is a `SubagentStop` hook in `.claude/settings.json`:
+  never in the agent loop. `worker` implements one task of a topic plan in its own worktree and opens its pull request
+  with `gh-agent.mjs open-pr`. Its stop gate, `scripts/hooks/worker-stop-gate.mjs`, is a `SubagentStop` hook in
+  `.claude/settings.json`:
   while the migration and test guards, lint or typecheck fail in its worktree, it sends the worker back to work, up to 3
   times in a row. A hook goes in that file, never in an agent's frontmatter: on 18/10/2026 the desktop app did not run
   the `Stop` hook of a subagent's frontmatter. A session reads the agent files once, when it starts, while a change to

@@ -57,7 +57,7 @@ A rule named in parentheses, such as (Safety), is spelled out in that section of
   never published; `workflow_dispatch` only, run from the default branch only; `contents: write` in its one job only;
   inputs through `env`; the check of the version and the previous tag; and no way for an agent to run it or to make a
   release or a tag); `.github/workflows/smoke.yml`; `.github/workflows/auto-merge.yml` and
-  `scripts/check-auto-merge.mjs`.
+  `scripts/check-auto-merge.mjs`; `scripts/check-risk.mjs` (a path moved to a lower level).
 - A GitHub Actions change that uses an action not pinned to a full commit SHA, widens `permissions`, adds
   `pull_request_target`, or sets `persist-credentials: true`.
 - An endpoint under `/api` without the right authorization check (committee member, service provider, agent key, or the
@@ -262,15 +262,24 @@ refuses a route that no rule or more than one owns, and `tests/route-auth.test.j
 - The title is a Conventional Commit (the types in `CONTRIBUTING.md`); squash merge makes it the commit on `master`.
 - `master` is protected by rulesets (`.github/rulesets/README.md`): a pull request, the four checks green and up to
   date, and a code-owner approval. With no merge queue, the next pull request is brought up to date after each merge.
+- **Risk levels** (owner, 26/12/2026, ADR 0008): `scripts/check-risk.mjs` gives the level of a change from its files, and
+  an agent opens its pull request with `gh-agent.mjs open-pr`, which follows it. The writer may raise a level, never
+  lower it.
+  1. Low, the auto-merge class below: opens ready, and needs no click when it is clean.
+  2. Medium, screens and texts: opens ready. The owner merges on the proof at its top (the `verify` skill), not the code.
+  3. High, everything else: opens as a draft, and the owner reads it.
+
+  Before it asks the owner, the agent fixes red checks and handles every Codex finding, up to the three rounds above. It
+  names what its session cannot do (resolve a conversation, ask for another round).
 - Agents never merge or approve a pull request, never push to `master`, never force-push or rewrite history, and never
   delete a branch they did not create. The owner merges.
 - One workflow may merge too (owner, 16/10/2026): `.github/workflows/auto-merge.yml`, from `master`, through its own
   App, merges a pull request of one narrow class when everything about it is clean. The class: a `test` or `docs` title
   (never `docs(rules):`), opened with the owner's login from a branch of this repository that is neither a `claude/`
   branch (the agent loop) nor a `codex/` branch (Codex's own work, which the Codex review alone must never pass), whose
-  every file is added or modified (none deleted or renamed) under `tests/`, `e2e/` or `docs/`, or is `README.md` or
-  `CONTRIBUTING.md`, apart from the files that `scripts/check-auto-merge.mjs` keeps out (the rules, `docs/privacy.md`,
-  `docs/adr/`, `docs/runbooks/`, the design rules, the visual baselines, the test files every test depends on). Clean:
+  every file is added or modified (none deleted or renamed) under `tests/components/`, `e2e/` or `docs/`, or is
+  `README.md` or `CONTRIBUTING.md`, apart from the files that `scripts/check-auto-merge.mjs` keeps out (the rules,
+  `docs/privacy.md`, `docs/adr/`, `docs/runbooks/`, the design rules, the visual baselines, the test files every test depends on). Clean:
   no `allow-test-removal` label, the four checks green on the head, every conversation resolved, and a Codex review of
   that exact head with no finding. Agents never turn on auto-merge, and never shape a pull request to fit the class.
 - The reviewer is always from the other vendor: Codex reviews what Claude wrote and Claude what Codex wrote (ADR 0003).
