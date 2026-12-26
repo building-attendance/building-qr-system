@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { CODEX_LOGIN, OWNER_LOGIN } from '../scripts/check-auto-merge.mjs'
+import { CODEX_LOGIN, OWNER_LOGIN, isCandidate } from '../scripts/check-auto-merge.mjs'
 import {
   COMMENTS_QUERY,
   GET_PATH,
@@ -83,7 +83,7 @@ function fake({ origin = ORIGIN, toplevel = worktree, ignored = false, answer = 
   return { run, calls, gh: () => calls.filter((call) => call.file === 'gh') }
 }
 
-function exec(argv, fakeRunner = fake()) {
+function exec(argv, fakeRunner = fake(), env = {}) {
   let stdout = ''
   let stderr = ''
   const code = main(argv, {
@@ -95,6 +95,7 @@ function exec(argv, fakeRunner = fake()) {
       stderr += text
     },
     scratchRoot: scratch,
+    env, // never the real one: the tests run in GitHub Actions too, where open-pr refuses
   })
   return { code, stdout, stderr, ...fakeRunner }
 }
@@ -124,12 +125,13 @@ function readOutput(stdout) {
 }
 
 describe('gh-agent: the subcommands', () => {
-  it('are exactly these six, and exactly three of them write', () => {
-    expect(Object.keys(SUBCOMMANDS)).toEqual(['get', 'threads', 'comments', 'resolve-thread', 'pr-body', 'reply'])
+  it('are exactly these seven, and exactly four of them write', () => {
+    expect(Object.keys(SUBCOMMANDS)).toEqual(['get', 'threads', 'comments', 'resolve-thread', 'pr-body', 'reply', 'open-pr'])
     expect(Object.entries(SUBCOMMANDS).filter(([, { writes }]) => writes).map(([name]) => name)).toEqual([
       'resolve-thread',
       'pr-body',
       'reply',
+      'open-pr',
     ])
     expect(Object.fromEntries(Object.entries(SUBCOMMANDS).map(([name, { args }]) => [name, args]))).toEqual({
       get: ['path'],
@@ -138,6 +140,7 @@ describe('gh-agent: the subcommands', () => {
       'resolve-thread': ['thread id'],
       'pr-body': ['pr', 'file'],
       reply: ['pr', 'comment id', 'file'],
+      'open-pr': ['branch', 'title', 'file'],
     })
   })
 
@@ -145,7 +148,7 @@ describe('gh-agent: the subcommands', () => {
     'refuses anything else: %j',
     (argv) => {
       const result = exec(argv)
-      expectRefused(result, 'the subcommands are: get <path>, threads <pr>, comments <number>, resolve-thread <thread id>, pr-body <pr> <file>, reply <pr> <comment id> <file>')
+      expectRefused(result, 'the subcommands are: get <path>, threads <pr>, comments <number>, resolve-thread <thread id>, pr-body <pr> <file>, reply <pr> <comment id> <file>, open-pr <branch> <title> <file>')
       expect(result.calls).toEqual([])
     },
   )
@@ -161,6 +164,8 @@ describe('gh-agent: the subcommands', () => {
     [['pr-body', '1', 'a.md', 'b.md']],
     [['reply', '1', '2']],
     [['reply', '1', '2', 'a.md', 'b.md']],
+    [['open-pr', 'chore/x', 'chore: x']],
+    [['open-pr', 'chore/x', 'chore: x', 'a.md', '--base=preview']],
   ])('refuses a wrong number of arguments: %j', (argv) => {
     expectRefused(exec(argv), 'takes exactly')
   })
@@ -614,6 +619,155 @@ describe('gh-agent: pr-body and reply, the two writes with a body file', () => {
 
   it.each(['0', '012', '-12', '12a', '1.5', '1e3', '1'.repeat(21), '12 ', '12\n', '１２', ''])('reply refuses the comment id %j', (value) => {
     expectRefused(exec(['reply', '7', value, path.join(scratch, 'body.md')]), 'reply: the comment id must be digits only')
+  })
+})
+
+describe('gh-agent: open-pr, a draft pull request into master and nothing else', () => {
+  const BRANCH_NAME = 'chore/open-pr'
+  const TITLE = 'chore(agents): a title'
+  const REFS = `${REPO}/git/matching-refs/heads/${BRANCH_NAME}`
+  const EARLIER = `${REPO}/pulls?head=building-attendance:${BRANCH_NAME}&state=all&per_page=1`
+  const opened = (extra = {}) => ({ number: 440, draft: true, base: { ref: 'master' }, head: { ref: BRANCH_NAME }, ...extra })
+  /** gh's answers: the branches that start with the name, the pull requests of the branch, and the new pull request. */
+  const github = ({ refs = [{ ref: `refs/heads/${BRANCH_NAME}` }], pulls = [], post = opened() } = {}) => (args) => {
+    if (args.includes('POST')) return JSON.stringify(post)
+    return JSON.stringify(args.at(-1).includes('/git/matching-refs/') ? refs : pulls)
+  }
+  const body = () => path.join(scratch, 'body.md')
+  const open = ({ branch = BRANCH_NAME, title = TITLE, file = body(), answers, env, ...rest } = {}) =>
+    exec(['open-pr', branch, title, file], fake({ answer: github(answers), ...rest }), env)
+  const posts = (result) => result.gh().filter((call) => call.args.includes('POST'))
+  const written = (name, text) => {
+    fs.writeFileSync(path.join(scratch, name), text)
+    return path.join(scratch, name)
+  }
+
+  it('looks for the branch and for an earlier pull request, then sends one POST with the fixed base and draft', () => {
+    const result = open()
+    expect(result.code).toBe(0)
+    expect(result.gh()).toEqual([
+      { file: 'gh', args: [...GH, '--method', 'GET', REFS], options: {} },
+      { file: 'gh', args: [...GH, '--method', 'GET', EARLIER], options: {} },
+      {
+        file: 'gh',
+        args: [...GH, '--method', 'POST', `${REPO}/pulls`, '--input', '-'],
+        options: { input: JSON.stringify({ title: TITLE, head: BRANCH_NAME, base: 'master', body: 'A body written in the scratchpad.\n', draft: true }) },
+      },
+    ])
+    expect(result.stdout).toBe('opened the draft pull request #440: https://github.com/building-attendance/building-qr-system/pull/440\n')
+  })
+
+  it.each([
+    ['a fork', 'someone:chore/x'],
+    ['this repository by its owner', 'building-attendance:chore/x'],
+    ['an option', '--draft=false'],
+    ['a parent folder', 'chore/../master'],
+    ['two dots in a name', 'chore/a..b'],
+    ['two slashes', 'chore//x'],
+    ['a slash at the end', 'chore/'],
+    ['a hidden segment', 'chore/.x'],
+    ['a query', 'chore/x&state=open'],
+    ['a second query', 'chore/x?per_page=100'],
+    ['an encoded slash', 'chore%2Fx'],
+    ['a space', 'chore/x y'],
+    ['a line break', 'chore/x\n'],
+    ['101 characters', 'x'.repeat(101)],
+    ['nothing', ''],
+  ])('refuses a branch name with %s', (_, branch) => {
+    expectRefused(open({ branch }), 'open-pr: <branch> must be the name of a branch of this repository')
+  })
+
+  it.each(['master', 'Master', 'main', 'preview', 'claude/issue-1', 'Claude/issue-1', 'codex/x', 'dependabot/npm/x'])('refuses the branch %s', (branch) => {
+    expectRefused(open({ branch }), 'open-pr: <branch> may not be master, main, preview, or a claude/, codex/ or dependabot/ branch')
+  })
+
+  it.each([
+    ['not a Conventional Commit', 'Add a command'],
+    ['a type that does not exist', 'feature: x'],
+    ['a second line', 'chore: x\nCo-authored-by: someone'],
+    ['a control character', 'chore: x\u001b[2K'],
+    ['a character that turns the line around', 'chore: \u202etxt.exe'],
+    ['257 characters', `chore: ${'x'.repeat(250)}`],
+    ['nothing', ''],
+  ])('refuses a title with %s', (_, title) => {
+    expectRefused(open({ title }), 'open-pr: <title> must be a Conventional Commit')
+  })
+
+  it('takes a body file only from the places of the other two writes', () => {
+    expectRefused(open({ file: path.join(outside, 'body.md') }), 'the body file must be inside the scratchpad')
+    expectRefused(open({ file: path.join(worktree, '.git', 'body.md') }), 'the body file may not be under .git')
+    expectRefused(open({ file: path.join(worktree, 'body.md'), ignored: true }), 'the body file is ignored by git')
+    expect(open({ file: path.join(worktree, 'body.md') }).code).toBe(0)
+  })
+
+  // Made up, and joined here so that no scanner takes this file for a leak.
+  const FAKES = [
+    ['a GitHub token', ['ghp', 'A1b2C3d4E5f6G7h8I9j0K1l2'].join('_')],
+    ['a fine-grained GitHub token', ['github', 'pat', 'A1b2C3d4E5f6G7h8I9j0K1l2'].join('_')],
+    ['an API key', ['sk', 'ant', 'A1b2C3d4E5f6G7h8I9j0K1l2'].join('-')],
+    ['a Neon password', ['npg', 'A1b2C3d4E5f6'].join('_')],
+    ['a Google key', `AIza${'A1b2C3d4E5'.repeat(4)}`],
+    ['a connection string', ['postgresql://user', 'pass@db.example.test/app'].join(':')],
+    ['a private key', ['-----BEGIN', 'PRIVATE KEY-----'].join(' ')],
+  ]
+  it.each(FAKES)('refuses %s in the body and in the title, and never prints it', (_, secret) => {
+    for (const result of [open({ file: written('secret.md', `See ${secret} here.\n`) }), open({ title: `chore: ${secret}` })]) {
+      expectRefused(result, 'holds what looks like a credential')
+      expect(result.stderr).not.toContain(secret)
+    }
+  })
+
+  it('takes a body with a plain address, a commit and the word token', () => {
+    const file = written('plain.md', 'See https://github.com/building-attendance/building-qr-system/pull/1 and 00379c4. The token is read from the environment.\n')
+    expect(open({ file }).code).toBe(0)
+  })
+
+  it.each([
+    ['is not on GitHub', []],
+    ['is only the start of another name', [{ ref: `refs/heads/${BRANCH_NAME}-2` }]],
+  ])('refuses a branch that %s', (_, refs) => {
+    const result = open({ answers: { refs } })
+    expect(result.code).toBe(2)
+    expect(result.stderr).toBe('gh-agent: refused: open-pr: <branch> is not on GitHub yet: push it first\n')
+    expect(posts(result)).toEqual([])
+  })
+
+  it.each(['open', 'closed'])('refuses a branch that already has a pull request that is %s', (state) => {
+    const result = open({ answers: { pulls: [{ number: 12, state }] } })
+    expect(result.code).toBe(2)
+    expect(result.stderr).toContain('open-pr: <branch> already has a pull request, open or closed')
+    expect(posts(result)).toEqual([])
+  })
+
+  it('refuses in GitHub Actions, where the owner opens the pull request of the agent loop', () => {
+    expectRefused(open({ env: { GITHUB_ACTIONS: 'true' } }), 'open-pr: not in GitHub Actions')
+  })
+
+  it.each([
+    ['refs that are not a list', { refs: { message: 'Not Found' } }],
+    ['pull requests that are not a list', { pulls: { message: 'Not Found' } }],
+  ])('stops before the write when GitHub answers with %s', (_, answers) => {
+    const result = open({ answers })
+    expect(result.code).toBe(1)
+    expect(posts(result)).toEqual([])
+  })
+
+  it.each([
+    ['ready for review', { draft: false }],
+    ['into another base', { base: { ref: 'preview' } }],
+    ['of another branch', { head: { ref: 'chore/other' } }],
+  ])('fails, and says to tell the owner, when what GitHub opened is %s', (_, extra) => {
+    const result = open({ answers: { post: opened(extra) } })
+    expect(result.code).toBe(1)
+    expect(result.stdout).toBe('')
+    expect(result.stderr).toContain('pull request #440 is open, but not as a draft of this branch into master: tell the owner')
+  })
+
+  it('the auto-merge workflow does not take what it opens, even with a docs title, until the owner marks it ready', () => {
+    const sent = JSON.parse(posts(open({ title: 'docs: a page' }))[0].options.input)
+    const pull = { state: 'open', title: sent.title, draft: sent.draft }
+    expect(isCandidate(pull)).toBe(false)
+    expect(isCandidate({ ...pull, draft: false })).toBe(true)
   })
 })
 

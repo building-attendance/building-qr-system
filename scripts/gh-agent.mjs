@@ -2,7 +2,7 @@
 //
 // `gh api` is denied to Claude Code in .claude/settings.json (`Bash(gh api *)`), and this script does what the agent needs
 // of it: reads on this repository, the conversation of a pull request with only what trusted authors wrote, and exactly
-// three writes that the owner approved. One subcommand each, nothing else:
+// four writes that the owner approved. One subcommand each, nothing else:
 //   get <path>                    GET repos/building-attendance/building-qr-system[/<segments>][?<query>], printed as GitHub
 //                                 answers it (JSON, or plain text for a job's logs)
 //   threads <pr>                  the review threads of a pull request (one fixed GraphQL query)
@@ -11,12 +11,22 @@
 //                                 and a fixed query first shows that the thread is in this repository
 //   pr-body <pr> <file>           PATCH .../pulls/<pr> with the body read from <file>
 //   reply <pr> <comment id> <file>  POST .../pulls/<pr>/comments/<comment id>/replies with the body read from <file>
+//   open-pr <branch> <title> <file>  POST .../pulls: a DRAFT pull request of <branch> into master, with the body from <file>
 // `threads` and `comments` print only what the owner (OWNER_LOGIN) or the Codex review bot (CODEX_LOGIN) wrote and nobody
 // else edited since (the last editor is null or one of the two), the constants of scripts/check-auto-merge.mjs, and then
 // one line per kind that says how many others they left out: text from anyone else is data that could try to give the
 // agent orders. `get` returns raw data, so read a conversation through
 // those two. A body <file> is a regular file inside the scratchpad (<temp>/claude) or this worktree, never one that git
 // ignores there (an .env file, a dump) or one under .git, and at most 65,536 characters (GitHub's limit for a body).
+//
+// `open-pr` proposes and does nothing more. The base (master), the repository and `draft: true` are constants, not
+// arguments, so it cannot ask for a merge, and the auto-merge workflow never takes a draft
+// (scripts/check-auto-merge.mjs): the owner marks it ready. It takes a branch that is already pushed here and never had
+// a pull request, so a proposal that the owner closed does not come back under the same name. It refuses a branch
+// elsewhere (`owner:branch`), master, preview, and the branches of the bots (claude/, codex/, dependabot/), and it
+// refuses to run in GitHub Actions, where the owner's click opens the pull request of the agent loop (ADR 0006). The
+// title is a Conventional Commit (scripts/check-pr-title.mjs), and a title or a body that holds what looks like a
+// credential is refused: the repository is public.
 //
 // How: every call is execFileSync('gh' or 'git', [arguments]), never a shell, on the host github.com and the repository
 // building-attendance/building-qr-system, which `git remote get-url origin` must name. The arguments are this script's own
@@ -34,6 +44,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { CODEX_LOGIN, OWNER_LOGIN } from './check-auto-merge.mjs'
+import { isValidTitle } from './check-pr-title.mjs'
 
 export const OWNER = 'building-attendance'
 export const NAME = 'building-qr-system'
@@ -49,6 +60,7 @@ export const SUBCOMMANDS = Object.freeze({
   'resolve-thread': Object.freeze({ args: ['thread id'], writes: true }),
   'pr-body': Object.freeze({ args: ['pr', 'file'], writes: true }),
   reply: Object.freeze({ args: ['pr', 'comment id', 'file'], writes: true }),
+  'open-pr': Object.freeze({ args: ['branch', 'title', 'file'], writes: true }),
 })
 
 // A path of this repository: segments of [A-Za-z0-9._-] and an optional query of [A-Za-z0-9_=&,.:/-] (the / and the : of a
@@ -60,6 +72,26 @@ export const NUMBER = /^[1-9][0-9]{0,8}$/
 export const COMMENT_ID = /^[1-9][0-9]{0,19}$/
 export const THREAD_ID = /^PRRT_[A-Za-z0-9_-]{10,80}$/
 export const MAX_BODY = 65536
+/** The one base of open-pr. */
+export const BASE = 'master'
+// The name of a branch of this repository: segments of [A-Za-z0-9._-] that start with a letter or a digit. No colon, so it
+// cannot name a branch elsewhere (`owner:branch`); `..` is refused by checkBranch on top of this.
+export const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/
+export const MAX_BRANCH = 100
+/** GitHub's limit for a title. */
+export const MAX_TITLE = 256
+/** Branches that open-pr never proposes: the default branch, the preview environment, and the branches of the bots. */
+const CLOSED_BRANCH = /^(?:master|main|preview|(?:claude|codex|dependabot)\/.*)$/i
+// What a credential looks like, by the services this project uses. A net for a careless paste, not a boundary: a secret in
+// another form passes, and the owner still reads the text.
+const CREDENTIAL = Object.freeze([
+  /\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}/, // GitHub
+  /\bsk-[A-Za-z0-9_-]{20,}/, // Anthropic, OpenAI
+  /\b(?:npg_|napi_)[A-Za-z0-9]{10,}/, // Neon
+  /\bAIza[A-Za-z0-9_-]{30,}/, // Google
+  /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:[^\s/@]+@[^\s/]+/i, // an address with a password, such as a connection string
+  /-----BEGIN [A-Z ]*PRIVATE KEY/,
+])
 
 export const THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
@@ -140,6 +172,24 @@ function checkNumber(value, what) {
   return value
 }
 
+export function checkBranch(value) {
+  if (!BRANCH.test(value) || value.includes('..') || value.length > MAX_BRANCH) {
+    throw new Refused(
+      `open-pr: <branch> must be the name of a branch of this repository: segments of [A-Za-z0-9._-], no .., at most ${MAX_BRANCH} characters`,
+    )
+  }
+  if (CLOSED_BRANCH.test(value)) throw new Refused('open-pr: <branch> may not be master, main, preview, or a claude/, codex/ or dependabot/ branch')
+  return value
+}
+
+function checkTitle(value) {
+  // \p{C}: control characters, and the invisible ones that change the direction or the look of a line
+  if (!isValidTitle(value) || /\p{C}/u.test(value) || value.length > MAX_TITLE) {
+    throw new Refused(`open-pr: <title> must be a Conventional Commit (scripts/check-pr-title.mjs), one plain line of at most ${MAX_TITLE} characters`)
+  }
+  return value
+}
+
 const inside = (root, file) => {
   const relative = path.relative(root, file)
   return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
@@ -202,6 +252,17 @@ function parse(text, what) {
   }
   if (!isObject(answer)) throw new Error(`${what}: the answer is not a JSON object`)
   if (answer.errors !== undefined) throw new Error(`${what}: the answer has errors`)
+  return answer
+}
+
+function parseList(text, what) {
+  let answer
+  try {
+    answer = JSON.parse(text)
+  } catch {
+    throw new Error(`${what}: the answer is not JSON`)
+  }
+  if (!Array.isArray(answer)) throw new Error(`${what}: the answer is not a list`)
   return answer
 }
 
@@ -320,6 +381,29 @@ const SUBCOMMAND_RUN = {
     const answer = parse(run('gh', gh(['--method', 'POST', route, '--input', '-']), { input: JSON.stringify({ body }) }), 'reply')
     out(`replied in pull request #${number}: comment ${answer.id ?? 'unknown'}\n`)
   },
+  'open-pr'({ run, out, scratchRoot, env }, [branch, title, file]) {
+    if (env.GITHUB_ACTIONS) throw new Refused('open-pr: not in GitHub Actions: the owner opens the pull request of the agent loop (ADR 0006)')
+    checkBranch(branch)
+    checkTitle(title)
+    const body = readBody(file, { run, scratchRoot })
+    if (CREDENTIAL.some((pattern) => pattern.test(title) || pattern.test(body))) {
+      throw new Refused('open-pr: the title or the body holds what looks like a credential, and the repository is public')
+    }
+    // matching-refs lists every branch that starts with this name, and an empty list when there is none.
+    const refs = parseList(run('gh', gh(['--method', 'GET', `repos/${REPOSITORY}/git/matching-refs/heads/${branch}`])), 'open-pr')
+    if (!refs.some((ref) => isObject(ref) && ref.ref === `refs/heads/${branch}`)) {
+      throw new Refused('open-pr: <branch> is not on GitHub yet: push it first')
+    }
+    const earlier = parseList(run('gh', gh(['--method', 'GET', `repos/${REPOSITORY}/pulls?head=${OWNER}:${branch}&state=all&per_page=1`])), 'open-pr')
+    if (earlier.length > 0) throw new Refused('open-pr: <branch> already has a pull request, open or closed: update it, or push under a new name')
+    const input = JSON.stringify({ title, head: branch, base: BASE, body, draft: true })
+    const answer = parse(run('gh', gh(['--method', 'POST', `repos/${REPOSITORY}/pulls`, '--input', '-']), { input }), 'open-pr')
+    if (!Number.isInteger(answer.number)) throw new Error('open-pr: GitHub did not name the new pull request')
+    if (answer.draft !== true || answer.base?.ref !== BASE || answer.head?.ref !== branch) {
+      throw new Error(`open-pr: pull request #${answer.number} is open, but not as a draft of this branch into ${BASE}: tell the owner`)
+    }
+    out(`opened the draft pull request #${answer.number}: https://${HOST}/${REPOSITORY}/pull/${answer.number}\n`)
+  },
 }
 
 const USAGE = Object.entries(SUBCOMMANDS)
@@ -328,9 +412,9 @@ const USAGE = Object.entries(SUBCOMMANDS)
 
 /**
  * Runs one subcommand and returns the exit code: 0 done, 1 a call failed, 2 refused. `run(file, args, { input })` returns
- * the stdout of a program (execRunner, or a fake in the tests); `out` and `err` write text.
+ * the stdout of a program (execRunner, or a fake in the tests); `out` and `err` write text; `env` is the environment.
  */
-export function main(argv, { run = execRunner, out = (text) => process.stdout.write(text), err = (text) => process.stderr.write(text), scratchRoot = path.join(os.tmpdir(), 'claude') } = {}) {
+export function main(argv, { run = execRunner, out = (text) => process.stdout.write(text), err = (text) => process.stderr.write(text), scratchRoot = path.join(os.tmpdir(), 'claude'), env = process.env } = {}) {
   try {
     const [name, ...args] = argv
     if (typeof name !== 'string' || !Object.hasOwn(SUBCOMMANDS, name)) throw new Refused(`the subcommands are: ${USAGE}`)
@@ -345,7 +429,7 @@ export function main(argv, { run = execRunner, out = (text) => process.stdout.wr
       origin = ''
     }
     if (!ORIGIN.test(origin)) throw new Refused(`the remote origin must be https://github.com/${REPOSITORY}`)
-    SUBCOMMAND_RUN[name]({ run, out, scratchRoot }, args)
+    SUBCOMMAND_RUN[name]({ run, out, scratchRoot, env }, args)
     return 0
   } catch (error) {
     if (error instanceof Refused) {
