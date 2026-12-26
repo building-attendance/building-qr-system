@@ -57,7 +57,7 @@ A rule named in parentheses, such as (Safety), is spelled out in that section of
   never published; `workflow_dispatch` only, run from the default branch only; `contents: write` in its one job only;
   inputs through `env`; the check of the version and the previous tag; and no way for an agent to run it or to make a
   release or a tag); `.github/workflows/smoke.yml`; `.github/workflows/auto-merge.yml` and
-  `scripts/check-auto-merge.mjs`; `scripts/check-risk.mjs` (a path moved to a lower level).
+  `scripts/check-auto-merge.mjs`; `scripts/check-risk.mjs` (a file taken off its list).
 - A GitHub Actions change that uses an action not pinned to a full commit SHA, widens `permissions`, adds
   `pull_request_target`, or sets `persist-credentials: true`.
 - An endpoint under `/api` without the right authorization check (committee member, service provider, agent key, or the
@@ -263,13 +263,13 @@ refuses a route that no rule or more than one owns, and `tests/route-auth.test.j
 - `master` is protected by rulesets (`.github/rulesets/README.md`): a pull request, the four checks green and up to
   date, and a code-owner approval. With no merge queue, the next pull request is brought up to date after each merge.
 - **Risk levels** (owner, 26/12/2026, ADR 0008): `scripts/check-risk.mjs` gives the level of a change from its files, and
-  an agent opens its pull request with `gh-agent.mjs open-pr`, which follows it. The writer may raise a level, never
-  lower it.
-  1. Low, the auto-merge class below: opens ready, and needs no click when it is clean.
-  2. Medium, screens and texts: opens ready. The owner merges on the proof at its top (the `verify` skill), not the code.
-  3. High, everything else: opens as a draft, and the owner reads it.
+  an agent opens its pull request with `gh-agent.mjs open-pr`, ready for review. The writer may raise a level, never lower
+  it.
+  1. Low, the auto-merge class below: no click when it is clean.
+  2. Medium, a file on no list included: the owner merges on the proof at its top, not the code.
+  3. High, the list of the script: the owner decides one question at its top, old and new text, at most 15 lines.
 
-  Before it asks the owner, the agent fixes red checks and handles every Codex finding, up to the three rounds above. It
+  Before it asks the owner, the agent fixes red checks and answers the Codex findings, up to the three rounds above. It
   names what its session cannot do (resolve a conversation, ask for another round).
 - Agents never merge or approve a pull request, never push to `master`, never force-push or rewrite history, and never
   delete a branch they did not create. The owner merges.
