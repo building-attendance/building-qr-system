@@ -189,7 +189,8 @@ button, the select chevron).**
   outside the token pairs, so they are the ones that slip.
 - **Source:** [WCAG 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) and
   [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) (standard).
-- **Check:** `tests/contrast.test.js`, to be extended to the fixed colours (`planned: contrast of the fixed colours`).
+- **Check:** `tests/contrast.test.js`: the listed token pairs, and it fails on a token that no pair reads or a colour written
+  in place that is not in its list. It cannot see which text lands on which background, `opacity`, or Leaflet's own colours.
 
 **V3. Every interactive element has a visible focus that nothing covers.**
 - **Why:** committee members on a computer use the keyboard in long lists and dialogs, and a sticky bar or a dialog
