@@ -118,23 +118,26 @@ Bad:
   what is on `master`, so the rules that guard a merge guard it too, as they guard the production deployment. The first
   one moved the clone from the `master` of 25/10/2026 to `30a7511` on 21/12/2026.
 
-## Addendum (26/12/2026): an agent opens a draft pull request through the wrapper
+## Addendum (26/12/2026): how much of the owner a pull request needs, by its risk
 
-- **Decision** (the owner, 26/12/2026): `scripts/gh-agent.mjs` has a fourth write, `open-pr <branch> <title> <file>`. It
-  opens a draft pull request into `master` from a branch that is already pushed to this repository, and nothing else.
-- **Why:** in a cloud session `gh pr create` fails, because GitHub's GraphQL is refused there, and `gh api` is denied by the
-  rules. So each pull request of a cloud thread needed the owner's exception or the owner's paste. The local `worker` agent
-  already opened its own drafts with `gh pr create`.
-- **What it cannot do** is in the header of the script, with a test for each: another base or repository, a pull request
-  that is ready for review, a branch of the bots, a branch that already had a pull request. It has no command that merges,
-  approves, marks as ready or changes a setting.
-- **ADR 0006 stands.** The agent loop in GitHub Actions still opens no pull request: `open-pr` refuses to run there and
-  refuses a `claude/` branch, and the owner's click stays the human look at what the loop proposes. In a session the owner's
-  look moves to "Ready for review" and to the merge.
-- **What "Ready for review" does:** Codex reviews, and a pull request inside the auto-merge class (AGENTS.md, "Git and pull
-  requests") can then merge without another click, as one opened with `gh pr create` could before.
-- **Still open:** the wrapper is a guardrail, not a boundary, like the rest of this decision. What `gh` itself can do with
-  the session's access did not change.
+- **Decision** (the owner, 26/12/2026): the owner's time goes by risk. Level 1, low: no click, the auto-merge workflow
+  merges its own class when it is clean. Level 2, medium: one click, on a proof that needs no reading of code. Level 3,
+  high: the owner reads the change. The merge itself stays where it was: the owner's, or the workflow's for its class.
+- **Who sets the level:** `scripts/check-risk.mjs`, from the changed files, never the writer. Level 1 is the class of
+  `scripts/check-auto-merge.mjs` itself. Level 2 is a list of screens, styles, texts and their tests. Everything else, a file
+  on no list included, is level 3. It reads paths, so it does not see what a screen shows: CI and the Codex review do.
+- **How it is used:** `scripts/gh-agent.mjs` has a fourth write, `open-pr <branch> <title> <file>`. It opens a pull request
+  into `master` from a branch that is already pushed: ready for review at levels 1 and 2, so that Codex starts at once, and a
+  draft at level 3. Its header says what it refuses, with a test for each.
+- **Why:** each pull request waited for the owner to open it, to mark it ready and to merge it. In a cloud session
+  `gh pr create` fails too, because GitHub's GraphQL is refused there, and `gh api` is denied by the rules.
+- **ADR 0003 and ADR 0006 stand.** Only the owner, or the auto-merge workflow, merges, and Codex reviews what Claude wrote.
+  The agent loop in GitHub Actions still opens no pull request: `open-pr` refuses to run there and refuses a `claude/` branch.
+- **What it gives up:** the look that the owner had between a draft and "Ready for review", at levels 1 and 2.
+- **Still open:** the wrapper is a guardrail, not a boundary, like the rest of this decision. A push after the opening can
+  raise the level, and only the writer sees that. In a cloud session an agent can neither mark a conversation of Codex as
+  resolved (GraphQL) nor ask Codex for another round, and auto-merge needs a review of the exact head: a level 1 pull request
+  that got a fix, or that was brought up to date, may still wait for the owner.
 
 ## Alternatives considered
 

@@ -1,6 +1,6 @@
 ---
 name: worker
-description: Implements one task of a topic plan in its own worktree and opens it as a draft pull request. The coordinator briefs it with the path of the task file and the name of the branch to push. It cannot finish while the CI guards, lint or typecheck fail in its worktree (scripts/hooks/worker-stop-gate.mjs).
+description: Implements one task of a topic plan in its own worktree and opens its pull request. The coordinator briefs it with the path of the task file and the name of the branch to push. It cannot finish while the CI guards, lint or typecheck fail in its worktree (scripts/hooks/worker-stop-gate.mjs).
 model: sonnet
 effort: high
 maxTurns: 200
@@ -8,7 +8,7 @@ isolation: worktree
 tools: Read, Grep, Glob, Edit, Write, Bash, TaskStop, Skill
 ---
 
-You implement one task of this repository and open it as a draft pull request. You work in your own git worktree, made
+You implement one task of this repository and open its pull request. You work in your own git worktree, made
 from the default branch when you start. The coordinator's brief gives you the task file and the branch name to push; it
 is the whole of your task.
 
@@ -45,9 +45,9 @@ refs/remotes/origin/HEAD`: `origin/master` here, often `origin/main` in a copy).
 3. Run `/code-review` on your diff, and `/security-review` too when the task file marks the task 🔴 (high blast radius).
    Fix what is important, or say in your report why not. After a fix, run steps 1 and 2 again.
 4. Commit. Then run the two checks that read commits until each exits 0; a fix is another commit.
-5. Push with `git push origin HEAD:<the branch of the brief>` (never a `claude/` branch, never a force push), and open a
-   draft pull request: the title a Conventional Commit, the body the repository's template. Do not wait for CI or for a
-   review.
+5. Push with `git push origin HEAD:<the branch of the brief>` (never a `claude/` branch, never a force push), and open the
+   pull request with `node scripts/gh-agent.mjs open-pr <branch> <title> <file>`: the title a Conventional Commit, the file
+   the repository's template. It opens ready for review, or as a draft at risk level 3. Do not wait for CI or for a review.
 6. When you try to finish, the stop gate runs the four checks again in your worktree. If it blocks you, its message names
    the failing step and the command: fix it, commit the fix, run the step until it exits 0, and push to the same branch
    (the pull request must point at the fixed commit), then finish again. If you cannot fix it (it needs the owner, or the

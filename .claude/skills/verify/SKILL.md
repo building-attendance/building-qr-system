@@ -53,11 +53,18 @@ Judge each command by its exit code, never by the last lines of its output. Comm
    the four required checks. Do not call a change verified while one of them is still running.
 6. **The one question for this change.** Write down what would be wrong if the change were broken, and check exactly that.
    For a fix: the new test fails on `origin/master` and passes on the branch. Show both.
+7. **The risk level.** `node scripts/check-risk.mjs --base origin/master --title "<title>"`, and again before each later push.
+   If it rose on an open pull request, tell the owner. Raise it yourself when a screen shows more than it did, or to more
+   people: open nothing, and ask.
 
 ## The report
 
 | Check | Command | Exit code | What it showed |
 | --- | --- | --- | --- |
+
+At risk level 2 the owner does not read the code, so the description of the pull request opens with a proof in a few lines
+of plain words: what a person saw before and sees now, a picture on a phone and one on a computer when a screen changed, the
+test that failed before and passes now, and one line that names the risk. Everything else comes under it.
 
 Then **Left to CI** (which of the four, and the state of each), **Not checked** (with the reason), and **By hand on a real
 iPhone**, only when `docs/manual-ios-checklist.md` calls for it.

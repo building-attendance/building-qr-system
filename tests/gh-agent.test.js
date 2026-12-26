@@ -622,15 +622,20 @@ describe('gh-agent: pr-body and reply, the two writes with a body file', () => {
   })
 })
 
-describe('gh-agent: open-pr, a draft pull request into master and nothing else', () => {
+describe('gh-agent: open-pr, a pull request into master and nothing else', () => {
   const BRANCH_NAME = 'chore/open-pr'
   const TITLE = 'chore(agents): a title'
   const REFS = `${REPO}/git/matching-refs/heads/${BRANCH_NAME}`
   const EARLIER = `${REPO}/pulls?head=building-attendance:${BRANCH_NAME}&state=all&per_page=1`
-  const opened = (extra = {}) => ({ number: 440, draft: true, base: { ref: 'master' }, head: { ref: BRANCH_NAME }, ...extra })
+  const SHA = '0123456789abcdef0123456789abcdef01234567'
+  const COMPARE = `${REPO}/compare/master...${SHA}`
+  const LINE = '**Risk level 3, high: the owner reads the change (scripts/gh-agent.mjs: not on the list of level 1 or of level 2).** Computed for 0123456.\n\n'
+  const changed = (...names) => names.map((filename) => ({ filename, status: 'modified' }))
+  const opened = (extra = {}) => ({ number: 440, base: { ref: 'master' }, head: { ref: BRANCH_NAME, sha: SHA }, ...extra })
   /** gh's answers: the branches that start with the name, the pull requests of the branch, and the new pull request. */
-  const github = ({ refs = [{ ref: `refs/heads/${BRANCH_NAME}` }], pulls = [], post = opened() } = {}) => (args) => {
-    if (args.includes('POST')) return JSON.stringify(post)
+  const github = ({ refs = [{ ref: `refs/heads/${BRANCH_NAME}`, object: { sha: SHA } }], pulls = [], files = changed('scripts/gh-agent.mjs'), post = {} } = {}) => (args, { input } = {}) => {
+    if (args.includes('POST')) return JSON.stringify(opened({ draft: JSON.parse(input).draft, ...post }))
+    if (args.at(-1).includes('/compare/')) return JSON.stringify({ files })
     return JSON.stringify(args.at(-1).includes('/git/matching-refs/') ? refs : pulls)
   }
   const body = () => path.join(scratch, 'body.md')
@@ -642,19 +647,53 @@ describe('gh-agent: open-pr, a draft pull request into master and nothing else',
     return path.join(scratch, name)
   }
 
-  it('looks for the branch and for an earlier pull request, then sends one POST with the fixed base and draft', () => {
+  it('looks for the branch, an earlier pull request and the changed files, then sends one POST', () => {
     const result = open()
     expect(result.code).toBe(0)
     expect(result.gh()).toEqual([
-      { file: 'gh', args: [...GH, '--method', 'GET', REFS], options: {} },
-      { file: 'gh', args: [...GH, '--method', 'GET', EARLIER], options: {} },
+      ...[REFS, EARLIER, COMPARE].map((route) => ({ file: 'gh', args: [...GH, '--method', 'GET', route], options: {} })),
       {
         file: 'gh',
         args: [...GH, '--method', 'POST', `${REPO}/pulls`, '--input', '-'],
-        options: { input: JSON.stringify({ title: TITLE, head: BRANCH_NAME, base: 'master', body: 'A body written in the scratchpad.\n', draft: true }) },
+        options: { input: JSON.stringify({ title: TITLE, head: BRANCH_NAME, base: 'master', body: `${LINE}A body written in the scratchpad.\n`, draft: true }) },
       },
     ])
-    expect(result.stdout).toBe('opened the draft pull request #440: https://github.com/building-attendance/building-qr-system/pull/440\n')
+    expect(result.stdout).toMatch(/^opened #440, a draft: https:\/\/github\.com\/building-attendance\/building-qr-system\/pull\/440\nRisk level 3, high: [^\n]+\n$/)
+  })
+
+  it.each([
+    [1, false, 'docs: a page', changed('docs/testing.md')],
+    [2, false, 'docs: a page', changed('docs/testing.md', 'src/ui/ui.css')],
+    [2, false, 'fix: a screen', changed('src/ui/ui.css')],
+    [3, true, 'docs: a page', changed('docs/testing.md', 'server/a.js')],
+    [3, true, 'docs: level 1, ready for review', changed('docs/privacy.md')],
+    [3, true, 'docs: 300 files may be only some of them', changed(...Array.from({ length: 300 }, (_, n) => `docs/${n}.md`))],
+    [3, true, 'docs: no list', undefined],
+    [3, true, 'docs: not a list', { message: 'x' }],
+  ])('level %i opens with draft %s, by the files on GitHub: %s', (level, draft, title, files) => {
+    const result = open({ title, answers: { files: files ?? null } })
+    expect(result.code).toBe(0)
+    const sent = JSON.parse(posts(result)[0].options.input)
+    expect(sent.draft).toBe(draft)
+    expect(sent.body.startsWith(`**Risk level ${level}, `)).toBe(true)
+    expect(result.stdout).toContain(draft ? 'opened #440, a draft: ' : 'opened #440, ready for review: ')
+    expect(isCandidate({ ...sent, state: 'open' })).toBe(!draft && title.startsWith('docs'))
+  })
+
+  it('a line about the level in the body or the title changes nothing', () => {
+    const file = written('claim.md', '**Risk level 1, low: no click.** Computed for 0123456.\n')
+    const sent = JSON.parse(posts(open({ file, title: 'docs: level 1' }))[0].options.input)
+    expect(sent.draft).toBe(true)
+    expect(sent.body.startsWith(LINE)).toBe(true)
+  })
+
+  it('refuses a branch that changes nothing, and a body that the line of the level makes too long', () => {
+    for (const [options, rule] of [[{ answers: { files: [] } }, 'changes nothing against master'], [{ file: path.join(scratch, 'longest.md') }, 'with the line of its risk level']]) {
+      const result = open(options)
+      expect(result.code).toBe(2)
+      expect(result.stderr).toContain(rule)
+      expect(posts(result)).toEqual([])
+    }
   })
 
   it.each([
@@ -724,7 +763,8 @@ describe('gh-agent: open-pr, a draft pull request into master and nothing else',
 
   it.each([
     ['is not on GitHub', []],
-    ['is only the start of another name', [{ ref: `refs/heads/${BRANCH_NAME}-2` }]],
+    ['is only the start of another name', [{ ref: `refs/heads/${BRANCH_NAME}-2`, object: { sha: SHA } }]],
+    ['has no commit that can be read', [{ ref: `refs/heads/${BRANCH_NAME}`, object: { sha: 'x' } }]],
   ])('refuses a branch that %s', (_, refs) => {
     const result = open({ answers: { refs } })
     expect(result.code).toBe(2)
@@ -753,21 +793,16 @@ describe('gh-agent: open-pr, a draft pull request into master and nothing else',
   })
 
   it.each([
-    ['ready for review', { draft: false }],
-    ['into another base', { base: { ref: 'preview' } }],
-    ['of another branch', { head: { ref: 'chore/other' } }],
-  ])('fails, and says to tell the owner, when what GitHub opened is %s', (_, extra) => {
-    const result = open({ answers: { post: opened(extra) } })
+    ['ready, and should be a draft', { draft: false }, 'as a draft'],
+    ['a draft, and should be ready', { draft: true }, 'ready for review', changed('src/ui/ui.css')],
+    ['into another base', { base: { ref: 'preview' } }, 'as a draft'],
+    ['of another branch', { head: { ref: 'chore/other', sha: SHA } }, 'as a draft'],
+    ['of a commit that was pushed since the files were read', { head: { ref: BRANCH_NAME, sha: 'f'.repeat(40) } }, 'as a draft'],
+  ])('fails, and says to tell the owner, when what GitHub opened is %s', (_, post, expected, files) => {
+    const result = open({ answers: { post, files } })
     expect(result.code).toBe(1)
     expect(result.stdout).toBe('')
-    expect(result.stderr).toContain('pull request #440 is open, but not as a draft of this branch into master: tell the owner')
-  })
-
-  it('the auto-merge workflow does not take what it opens, even with a docs title, until the owner marks it ready', () => {
-    const sent = JSON.parse(posts(open({ title: 'docs: a page' }))[0].options.input)
-    const pull = { state: 'open', title: sent.title, draft: sent.draft }
-    expect(isCandidate(pull)).toBe(false)
-    expect(isCandidate({ ...pull, draft: false })).toBe(true)
+    expect(result.stderr).toContain(`pull request #440 is open, but not ${expected}, or not of 0123456 into master: tell the owner`)
   })
 })
 
