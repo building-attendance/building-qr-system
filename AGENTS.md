@@ -262,15 +262,14 @@ refuses a route that no rule or more than one owns, and `tests/route-auth.test.j
 - The title is a Conventional Commit (the types in `CONTRIBUTING.md`); squash merge makes it the commit on `master`.
 - `master` is protected by rulesets (`.github/rulesets/README.md`): a pull request, the four checks green and up to
   date, and a code-owner approval. With no merge queue, the next pull request is brought up to date after each merge.
-- **Risk levels** (owner, 26/12/2026, ADR 0008): `scripts/check-risk.mjs` gives the level of a change from its files, and
-  an agent opens its pull request with `gh-agent.mjs open-pr`, ready for review. The writer may raise a level, never lower
-  it.
+- **Risk levels** (owner, 26/12/2026, ADR 0010): `node scripts/check-risk.mjs --base origin/master` gives the level of a
+  change from its files. An agent opens its pull request ready for review, with that line first and then what the script's
+  header asks for. The writer may raise a level, never lower it.
   1. Low, the auto-merge class below: no click when it is clean.
   2. Medium, a file on no list included: the owner merges on the proof at its top, not the code.
   3. High, the list of the script: the owner decides one question at its top, old and new text, at most 15 lines.
 
-  Before it asks the owner, the agent fixes red checks and answers the Codex findings, up to the three rounds above. It
-  names what its session cannot do (resolve a conversation, ask for another round).
+  Before it asks the owner, the agent fixes red checks and answers the Codex findings, up to the three rounds above.
 - Agents never merge or approve a pull request, never push to `master`, never force-push or rewrite history, and never
   delete a branch they did not create. The owner merges.
 - One workflow may merge too (owner, 16/10/2026): `.github/workflows/auto-merge.yml`, from `master`, through its own
