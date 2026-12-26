@@ -28,7 +28,7 @@
   `SOURCE.md` (where it came from, the pinned commit, any local change): a skill changes only in a pull request, like the
   code, and the agent loop never changes one (`.claude/` is a path it may not touch).
 - The project's subagents live in `.claude/agents/`, and like a skill, a subagent changes only in a pull request and
-  never in the agent loop. `worker` implements one task of a topic plan in its own worktree and opens it as a draft pull
+  never in the agent loop. `worker` implements one task of a topic plan in its own worktree and opens its pull
   request. Its stop gate, `scripts/hooks/worker-stop-gate.mjs`, is a `SubagentStop` hook in `.claude/settings.json`:
   while the migration and test guards, lint or typecheck fail in its worktree, it sends the worker back to work, up to 3
   times in a row. A hook goes in that file, never in an agent's frontmatter: on 18/10/2026 the desktop app did not run
@@ -36,6 +36,3 @@
   the hooks in the settings file applies at once.
 - The working split: plan with Opus, execute with Sonnet, and the reviewer is Codex (ADR 0003,
   `docs/adr/0003-the-reviewer-is-from-another-vendor.md`).
-- A cloud thread of a Claude Project loads this file, the skills and the agents, and none of `.claude/settings.json`: no deny
-  rule, no edit hook and no stop gate runs there (Claude Code's Projects page, read 25/12/2026). What they refuse is still
-  refused. The `verify` skill says what to run in their place.
