@@ -40,6 +40,7 @@ const HIGH = Object.freeze([
   [/^db\/|^scripts\/(?:backup-db|db-migrate|create-admin)\.mjs$/i, 'the database, or a script that reaches it'],
   [/^server\/(?:db|dbguard|loadenv|migrate|productionmigrate|previewmigrate|firstadmin|retention)\.js$/i, 'the database, its guards, or what is deleted'],
   [/^server\/(?:access|auth|config|crypto|google|router)\.js$|^src\/admin\/loginscreen\.jsx$/i, 'who gets in, and the limits'],
+  [/^server\/routes\/(?:admin|provider)\.js$/i, 'a sign-in, or what the committee deletes'],
   [/^server\/(?:agent[^/]*|audit|auditread|errorlog|logsafe|routes\/agent)\.js$|^shared\/secretlike\.js$/i, 'what goes out: the agent API, the audit log, the logs'],
   [/^docs\/privacy\.md$|^src\/worker\/privacyview\.jsx$/i, 'the privacy record or notice'],
   [/^shared\/contract\.js$|^src\/worker\/(?:session|scanqueue|storage)\.js$|^server\/scanlogic\.js$/i, 'what old phones hold, or when a visit counts'],

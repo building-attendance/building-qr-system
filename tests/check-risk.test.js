@@ -20,7 +20,7 @@ describe('check-risk: the three levels', () => {
     'src/worker/brandNew.js',
     'src/i18n/he.js',
     'server/home.js',
-    'server/routes/admin.js',
+    'server/routes/devices.js',
     'shared/datetime.js',
     'e2e/__screenshots__/visual.spec.js/a.png',
     'tests/route-auth.test.js',
@@ -44,7 +44,7 @@ describe('check-risk: the three levels', () => {
     'scripts/check-tests.mjs', 'scripts/check-risk.mjs', 'scripts/check-a-new-one.mjs', 'scripts/hooks/check-edit.mjs', 'scripts/text-rules.mjs', 'scripts/ci-git.mjs', 'scripts/gh-agent.mjs', 'scripts/release-notes.mjs', 'scripts/vercel-build.mjs', 'scripts/vercel-ignore.mjs', 'vercel.json',
     'db/migrations/001_init.sql', 'scripts/backup-db.mjs', 'scripts/db-migrate.mjs', 'scripts/create-admin.mjs',
     'server/db.js', 'server/dbGuard.js', 'server/loadEnv.js', 'server/migrate.js', 'server/productionMigrate.js', 'server/previewMigrate.js', 'server/firstAdmin.js', 'server/retention.js',
-    'server/access.js', 'server/auth.js', 'server/config.js', 'server/crypto.js', 'server/google.js', 'server/router.js', 'src/admin/LoginScreen.jsx',
+    'server/access.js', 'server/auth.js', 'server/config.js', 'server/crypto.js', 'server/google.js', 'server/router.js', 'server/routes/admin.js', 'server/routes/provider.js', 'src/admin/LoginScreen.jsx',
     'server/agentEndpoints.js', 'server/agentOpenApi.js', 'server/audit.js', 'server/auditRead.js', 'server/errorLog.js', 'server/logSafe.js', 'server/routes/agent.js', 'shared/secretLike.js',
     'docs/privacy.md', 'src/worker/PrivacyView.jsx',
     'shared/contract.js', 'src/worker/session.js', 'src/worker/scanQueue.js', 'src/worker/storage.js', 'server/scanLogic.js',
@@ -60,8 +60,8 @@ describe('check-risk: the three levels', () => {
   it('every name on the list is a file of the repository today, so a rename does not empty the list', () => {
     const files = splitNul(runGit(['ls-files', '-z']))
     const reasons = new Set(files.map((name) => needsOwner(file(name))).filter(Boolean).map((why) => why.replace(/^[^:]+: /, '')))
-    expect(reasons.size).toBe(9)
-    for (const name of ['db', 'dbGuard', 'loadEnv', 'migrate', 'productionMigrate', 'previewMigrate', 'firstAdmin', 'retention', 'access', 'auth', 'config', 'crypto', 'google', 'router', 'audit', 'auditRead', 'errorLog', 'logSafe', 'routes/agent', 'scanLogic']) {
+    expect(reasons.size).toBe(10)
+    for (const name of ['db', 'dbGuard', 'loadEnv', 'migrate', 'productionMigrate', 'previewMigrate', 'firstAdmin', 'retention', 'access', 'auth', 'config', 'crypto', 'google', 'router', 'audit', 'auditRead', 'errorLog', 'logSafe', 'routes/admin', 'routes/agent', 'routes/provider', 'scanLogic']) {
       expect(files).toContain(`server/${name}.js`)
     }
   })

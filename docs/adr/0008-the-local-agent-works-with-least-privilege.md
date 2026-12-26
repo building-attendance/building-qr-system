@@ -125,8 +125,8 @@ Bad:
   high: the owner decides one question, at the top of the pull request with the old text and the new, in 15 lines at most.
   The merge itself stays where it was: the owner's, or the workflow's for its class.
 - **Who sets the level:** `scripts/check-risk.mjs`, from the changed files, never the writer. It holds the list of what needs
-  the owner: the rules, the gates, the database, who gets in, what goes out, privacy, and what old phones hold. A new file of
-  the server, the shared code or the database is on it too. A file on no list is level 2, and writing a test never raises
+  the owner: the rules, the gates, the database, who gets in, what is deleted, what goes out, privacy, and what old phones hold.
+  A new file of the server, the shared code or the database is on it too. A file on no list is level 2, and writing a test never raises
   a level. It reads paths, so it does not see what a screen shows: CI and the Codex review do.
 - **How it is used:** `scripts/gh-agent.mjs` has a fourth write, `open-pr <branch> <title> <file>`. It opens a pull request
   into `master` from a branch that is already pushed, ready for review at every level, so that Codex starts at once. At
