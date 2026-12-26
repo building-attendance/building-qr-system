@@ -32,3 +32,4 @@ can be fixed in place.
 | [0007](0007-observability-in-our-own-postgres.md) | Errors and field problems are recorded in our own Postgres, and healthchecks.io carries the alerts | Accepted, implemented |
 | [0008](0008-the-local-agent-works-with-least-privilege.md) | The local agent works with least privilege: its credentials, not deny rules, are the boundary | Accepted |
 | [0009](0009-a-preview-on-the-non-production-database.md) | A preview of one branch runs on its own non-production database, and its build migrates only that | Accepted |
+| [0010](0010-the-owners-time-goes-by-risk.md) | What a pull request needs from the owner follows its risk | Accepted |

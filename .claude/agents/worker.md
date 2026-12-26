@@ -46,9 +46,9 @@ refs/remotes/origin/HEAD`: `origin/master` here, often `origin/main` in a copy).
    Fix what is important, or say in your report why not. After a fix, run steps 1 and 2 again.
 4. Commit. Then run the two checks that read commits until each exits 0; a fix is another commit.
 5. Push with `git push origin HEAD:<the branch of the brief>` (never a `claude/` branch, never a force push), and open the
-   pull request with `node scripts/gh-agent.mjs open-pr <branch> <title> <file>`: the title a Conventional Commit, the file
-   the repository's template, after the part "## For the owner" (the `verify` skill says what goes in it). It opens ready for
-   review. Do not wait for CI or for a review.
+   pull request, ready for review: the title a Conventional Commit, the body the line of `node scripts/check-risk.mjs --base
+   <base>`, the section "## For the owner" that its header describes, then the repository's template. Do not wait for CI or
+   for a review.
 6. When you try to finish, the stop gate runs the four checks again in your worktree. If it blocks you, its message names
    the failing step and the command: fix it, commit the fix, run the step until it exits 0, and push to the same branch
    (the pull request must point at the fixed commit), then finish again. If you cannot fix it (it needs the owner, or the

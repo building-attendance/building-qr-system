@@ -1,23 +1,31 @@
-// The risk level of a change, from the files it changes. The levels are the owner's decision of 26/12/2026 (ADR 0008, its
-// last addendum): what a pull request needs from him.
+// The risk level of a change, from the files it changes. The levels are the owner's decision of 26/12/2026 (ADR 0010): what a
+// pull request needs from him.
 //
 //   1 low     nothing: the auto-merge workflow merges it when everything about it is clean (scripts/check-auto-merge.mjs)
 //   2 medium  one click, on a proof that he can judge without reading code
 //   3 high    one decision: a question at the top of the pull request, with the old text and the new
 //
 // Usage: node scripts/check-risk.mjs --base origin/master [--title "<title>"]   (reads the commits, not the working tree)
-// It prints the level and the files that set it, and exits 0 at every level: it sorts, it does not guard. `open-pr` of
-// scripts/gh-agent.mjs asks riskOf() about the files as GitHub lists them.
+// It prints the level and the files that set it, and exits 0 at every level: it sorts, it does not guard.
+//
+// The description of the pull request starts with that line. At level 2 and 3 a section "## For the owner" follows, at most 15
+// lines in plain words, and everything else comes under it:
+//   level 2, the proof    what a person saw before and sees now, a picture on a phone and one on a computer when a screen
+//                         changed, the test that failed before and passes now, and one line that names the risk. A change
+//                         that a real iPhone could show differently (focus, zoom, scroll, the keyboard) says so.
+//   level 3, one question what he decides, the old text and the new side by side, and what the writer suggests. When there is
+//                         nothing to decide, it says so, and why the file is on the list.
+// Run it again before a later push, and tell him when the level rose.
 //
 // How it decides:
 //   - HIGH below is the list of what needs the owner. One file of it makes the whole change level 3.
 //   - Level 1 is the auto-merge class itself (fileProblem of check-auto-merge.mjs) under a `test` or `docs` title, so the two
 //     cannot drift apart.
-//   - Everything else is level 2, a file on no list included. It was the other way round for a day: read back on the merged
-//     pull requests, that asked for the owner on 4 of 5, mostly because a change had a unit test.
+//   - Everything else is level 2, a file on no list included. The other way round, read back
+//     on the merged pull requests, asked for the owner on 4 of 5, mostly because a change had a unit test.
 //   - Writing or changing a test never raises the level. Removing or renaming one does.
 //   - A NEW file of the server, the API, the shared code or the database is level 3: no list can know what it holds.
-// It reads paths, and the changed lines of LINES only. So it cannot see that a screen now shows something it should not:
+// It reads paths, and changed lines only for the files of LINES. So it cannot see that a screen now shows something it should not:
 // whoever writes the change raises the level when they know better, and nobody lowers it.
 // Its name (scripts/check-*) keeps it out of the agent loop's reach. A file taken off HIGH is the owner's decision.
 import { argValue, isMain, isSafeRef, parseNameStatus, runGit } from './ci-git.mjs'

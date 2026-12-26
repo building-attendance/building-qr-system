@@ -1,4 +1,4 @@
-// The risk level of a change (scripts/check-risk.mjs), which says what an agent's pull request needs from the owner. The files are named as GitHub lists them; nothing here reads the network.
+// The risk level of a change (scripts/check-risk.mjs), which says what a pull request needs from the owner. The files are named as GitHub lists them; nothing here reads the network.
 import { describe, it, expect } from 'vitest'
 import { decide, fileProblem } from '../scripts/check-auto-merge.mjs'
 import { changedFiles, describeRisk, needsOwner, riskOf } from '../scripts/check-risk.mjs'
@@ -39,7 +39,7 @@ describe('check-risk: the three levels', () => {
   })
 
   it.each([
-    'AGENTS.md', 'docs/AGENTS.md', 'agents.override.md', 'CLAUDE.md', '.claude/settings.json', '.claude/skills/verify/SKILL.md', 'docs/adr/0010-new.md', 'SECURITY.md', 'LICENSE',
+    'AGENTS.md', 'docs/AGENTS.md', 'agents.override.md', 'CLAUDE.md', '.claude/settings.json', '.claude/agents/worker.md', 'docs/adr/0010-new.md', 'SECURITY.md', 'LICENSE',
     '.github/workflows/ci.yml', '.github/rulesets/master-gates.json', '.github/CODEOWNERS', '.github/dependabot.yml',
     'scripts/check-tests.mjs', 'scripts/check-risk.mjs', 'scripts/check-a-new-one.mjs', 'scripts/hooks/check-edit.mjs', 'scripts/text-rules.mjs', 'scripts/ci-git.mjs', 'scripts/gh-agent.mjs', 'scripts/release-notes.mjs', 'scripts/vercel-build.mjs', 'scripts/vercel-ignore.mjs', 'vercel.json',
     'db/migrations/001_init.sql', 'scripts/backup-db.mjs', 'scripts/db-migrate.mjs', 'scripts/create-admin.mjs',
