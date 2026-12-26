@@ -1,8 +1,11 @@
 // Both themes are held to WCAG AA (4.5:1 for text, 3:1 for the edge of a control and for the focus ring), computed
-// from the real tokens in src/ui/ui.css, so a colour change that breaks readability fails here.
+// from the real tokens in src/ui/ui.css, so a colour change that breaks readability fails here. The fixed colours (written in place, not
+// read from a token) are found by tests/fixed-colours.js, and each one has to be in FIXED below, with what it is held to: a new one fails
+// here until it is, and so does a new token that no pair reads.
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import { CHROME_COLORS } from '../src/ui/theme.js'
+import { fixedColours, fixedColoursOf } from './fixed-colours.js'
 
 const css = fs.readFileSync(new URL('../src/ui/ui.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 // The opacity of the bars of the Home summary card, as src/admin/admin.css writes it.
@@ -16,7 +19,8 @@ const block = (selectorStart) => {
 }
 const tokens = (body) => Object.fromEntries([...body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
 
-const parse = (value) => {
+const parse = (written) => {
+  const value = written.replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i, '#$1$1$2$2$3$3')
   const hex = value.match(/^#([0-9a-f]{6})$/i)
   if (hex) return { r: parseInt(hex[1].slice(0, 2), 16), g: parseInt(hex[1].slice(2, 4), 16), b: parseInt(hex[1].slice(4, 6), 16), a: 1 }
   const rgba = value.match(/^rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\s*\)$/)
@@ -44,10 +48,20 @@ const themes = {
 // The light block only overrides: anything it does not mention comes from the dark one, so check the merge.
 themes.light = { ...themes.dark, ...themes.light }
 
+// What the pairs below read, for the two checks at the end: the tokens, and the label of each pair with its theme.
+const readTokens = new Set()
+const pairLabels = new Set()
+
 describe.each(Object.entries(themes))('%s theme meets WCAG AA', (name, t) => {
-  const c = (token) => parse(t[token])
+  const c = (token) => {
+    readTokens.add(token)
+    return parse(t[token])
+  }
   const pairs = []
-  const check = (label, fg, bg, min) => pairs.push([label, fg, bg, min])
+  const check = (label, fg, bg, min) => {
+    pairs.push([label, fg, bg, min])
+    pairLabels.add(`${name}: ${label}`)
+  }
 
   const surfaces = { bg: c('--w-bg'), surface: c('--w-surface'), 'surface-2': c('--w-surface-2') }
   for (const [sn, s] of Object.entries(surfaces)) {
@@ -101,6 +115,10 @@ describe.each(Object.entries(themes))('%s theme meets WCAG AA', (name, t) => {
   // The "more" menu of a tile (.a-menu in src/admin/admin.css): its items are --w-text on the surface, and the item under the pointer or
   // the focus is filled with --w-surface-2 (the pairs above), the red delete included. The focus ring is drawn inside that fill.
   check('--w-danger on surface-2 (the delete of a menu, focused)', c('--w-danger'), surfaces['surface-2'], 4.5)
+  // The zoom buttons of the map under the pointer (.a-map.leaflet-container .leaflet-bar a:hover in src/admin/admin.css): the sign on them is
+  // --w-text, or --w-text-3 when the map can zoom no further.
+  check('--w-text on surface-3 (a zoom button of the map, hovered)', c('--w-text'), c('--w-surface-3'), 4.5)
+  check('--w-text-3 on surface-3 (the same button when it is off)', c('--w-text-3'), c('--w-surface-3'), 4.5)
   // The month grid of the date picker (.a-cal in src/admin/admin.css), on the surface of its dialog. A chosen day is --w-on-primary on the
   // primary colour; a day in the chosen range is --w-text on a band of the violet tint; a day that cannot be chosen (after today) is --w-text-3,
   // on the surface or on that band; today has a ring of the primary colour inside its circle, on the surface or on the band; the initials over
@@ -210,5 +228,160 @@ describe('the page around the apps and the browser bar take --w-bg of each theme
     const config = read('vite.config.js')
     expect(config).toContain(`theme_color: '${dark}',`)
     expect(config).toContain(`background_color: '${dark}',`)
+  })
+})
+
+// ---- the fixed colours --------------------------------------------------------------------------------------------------
+
+// Every fixed colour of the app, by file, place (the selector, the tag or the chain of names in a script) and value, with what holds it:
+//   on, min   its contrast on that fixed colour is computed here
+//   under     it is a background: another entry of this list is computed on it
+//   pair      a pair above reads it from the stylesheet, in the themes named
+//   token     it repeats a token of a theme, whose pairs are above, and has to stay equal to it
+//   logo      the app icon: a logo has no contrast requirement (WCAG 1.4.3, Logotypes), and tests/pwa-icons.test.js pins its colours
+//   finding   it does NOT meet the rule. Its ratio is pinned until the owner decides, and once it passes it has to move to `min`
+// A new entry says which of these is true. A colour that fails gets another colour, not a `finding`: adding one is the owner's decision.
+const ADMIN = 'src/admin/admin.css'
+const LIGHT_SELECT = ":root[data-theme='light'] select.a-input"
+const FIXED = [
+  // The QR code and the white tile around it, in both themes: a scanner needs dark on light.
+  ['src/admin/qr.js', 'qrDataUrl.color.dark', '#000000', { on: '#ffffff', min: 4.5 }],
+  ['src/admin/qr.js', 'qrDataUrl.color.light', '#ffffff', { under: '#000000' }],
+  [ADMIN, '.a-qr img', '#fff', { under: '#000000' }],
+  // The printed signs: black on white paper, whatever the theme.
+  [ADMIN, '.a-app.is-printing', '#fff', { under: '#000' }],
+  [ADMIN, 'html:has(.a-app.is-printing), body:has(.a-app.is-printing)', '#fff', { under: '#000' }],
+  [ADMIN, '.a-app.is-printing .a-print-only', '#000', { on: '#fff', min: 4.5 }],
+  [ADMIN, '.a-sign h1', '#000', { on: '#fff', min: 4.5 }],
+  [ADMIN, '.a-sign p', '#000', { on: '#fff', min: 4.5 }],
+  // The dashed line between two signs on a page, where the paper is cut.
+  [ADMIN, '.a-sign--pair:nth-child(odd)', '#999', { on: '#fff', min: 3, finding: 2.85 }],
+  // The chevron of a select, and the pale pills on the provider's home card.
+  [ADMIN, 'select.a-input', '#8d86a6', { pair: 'the chevron of a select on surface', themes: ['dark'] }],
+  [ADMIN, LIGHT_SELECT, '#8a84a0', { pair: 'the chevron of a select on surface', themes: ['light'] }],
+  ['src/ui/ui.css', '.w-step', 'rgba(255, 255, 255, 0.12)', { pair: '--w-on-hero on a step pill over the hero card', themes: ['dark', 'light'] }],
+  // The page around the apps, the browser's bar and the first paint of the installed app.
+  ['src/ui/base.css', 'html, body', '#15121f', { token: '--w-bg', theme: 'dark' }],
+  ['src/ui/base.css', "html[data-theme='light'], html[data-theme='light'] body", '#f7f5ff', { token: '--w-bg', theme: 'light' }],
+  ['src/ui/theme.js', 'CHROME_COLORS.dark', '#15121f', { token: '--w-bg', theme: 'dark' }],
+  ['src/ui/theme.js', 'CHROME_COLORS.light', '#f7f5ff', { token: '--w-bg', theme: 'light' }],
+  ['public/theme-boot.js', 'content', '#15121f', { token: '--w-bg', theme: 'dark' }],
+  ['public/theme-boot.js', 'content', '#f7f5ff', { token: '--w-bg', theme: 'light' }],
+  ['index.html', '<meta>', '#15121f', { token: '--w-bg', theme: 'dark' }],
+  ['vite.config.js', 'plugins.manifest.theme_color', '#15121f', { token: '--w-bg', theme: 'dark' }],
+  ['vite.config.js', 'plugins.manifest.background_color', '#15121f', { token: '--w-bg', theme: 'dark' }],
+  ...['public/pwa-192x192.svg', 'public/pwa-512x512.svg'].flatMap((file) => [
+    [file, '<rect>', '#FCF4EE', { logo: true }],
+    [file, '<path>', '#BEA7FD', { logo: true }],
+    [file, '<path>', '#27292D', { logo: true }],
+  ]),
+]
+
+// The tokens that no pair reads, because nothing is read or found by them alone.
+const DECORATIVE_TOKENS = {
+  '--w-border': 'a separator, the edge of a box or the handle of a sheet (a field has --w-field-border)',
+  '--w-focus-ring': 'the soft glow around a focused field, whose edge is --w-focus (3:1 above), and the halo of today and of an open menu button',
+  '--w-info-line': 'the ring of a hovered tile, chip or button: the pointer is already on it',
+  '--w-warn-line': 'no screen uses it',
+  '--w-success-line': 'no screen uses it',
+  '--w-danger-line': 'the ring of a hovered red button and the edge of an error toast, whose words carry the message',
+  '--w-overlay': 'the shade over the page behind a dialog',
+  '--w-shadow': 'a shadow',
+  '--w-shadow-raised': 'a shadow',
+  '--w-shadow-pop': 'a shadow',
+}
+
+const placeOf = (c) => `${c.file}:${c.line} ${c.where} { ${c.property}: ${c.colour} }`
+
+/** A colour that is a theme's token as the two blocks of src/ui/ui.css define it: the pairs above read it by its name. */
+const THEME_BLOCKS = { '.w-app, .a-app': 'dark', ":root[data-theme='light'] .w-app, :root[data-theme='light'] .a-app": 'light' }
+const isThemeToken = (c) => c.file === 'src/ui/ui.css' && c.property.startsWith('--w-') && (themes[THEME_BLOCKS[c.where]]?.[c.property] ?? '').includes(c.colour)
+
+/** How a colour that nobody listed reads on the main surface of each theme, so that the failure says what is wrong with it. */
+const measured = (colour) => {
+  try {
+    const on = Object.entries(themes).map(([name, t]) => `${ratio(over(parse(colour), parse(t['--w-surface'])), parse(t['--w-surface'])).toFixed(2)}:1 on the ${name} --w-surface`)
+    return `${on.join(', ')} (text needs 4.5:1, a UI part 3:1)`
+  } catch {
+    return 'not measured: parse() of this file does not read this form'
+  }
+}
+
+/** The colours that no entry of the list holds, and the entries that no colour matches. Each entry holds one colour. */
+function compare(colours, list) {
+  const left = [...list]
+  const unknown = colours.filter((c) => {
+    const at = left.findIndex(([file, where, colour]) => file === c.file && where === c.where && colour === c.colour)
+    if (at >= 0) left.splice(at, 1)
+    return at < 0
+  })
+  return { unknown: unknown.map((c) => `${c.colour} in ${placeOf(c)}\n    ${measured(c.colour)}`), stale: left.map(([file, where, colour]) => `${colour} in ${file} ${where}`) }
+}
+
+describe('every fixed colour of the app is known to this check (rule V2)', () => {
+  const found = fixedColours().filter((c) => !isThemeToken(c))
+
+  it('no colour is written in place without an entry in FIXED, and no entry is left over', () => {
+    const { unknown, stale } = compare(found, FIXED)
+    expect(unknown, `fixed colours that the contrast check does not know. Use a token, or add the colour to FIXED with what holds it:\n${unknown.join('\n')}\n`).toEqual([])
+    expect(stale, 'entries of FIXED whose colour is gone').toEqual([])
+  })
+
+  it.each(FIXED)('%s, %s: %s', (file, where, colour, hold) => {
+    const label = `${colour} in ${file} (${where})`
+    if (hold.on) {
+      const measuredRatio = ratio(parse(colour), parse(hold.on))
+      if (hold.finding) {
+        expect(measuredRatio, `${label} meets the rule now: drop its \`finding\``).toBeLessThan(hold.min)
+        expect(measuredRatio.toFixed(2)).toBe(hold.finding.toFixed(2))
+      } else expect(measuredRatio, `${label} on ${hold.on}: ${measuredRatio.toFixed(2)}:1, needs ${hold.min}:1`).toBeGreaterThanOrEqual(hold.min)
+    } else if (hold.under) {
+      const computed = FIXED.some(([, , ink, other]) => ink === hold.under && other.min && ratio(parse(colour), parse(other.on)) === 1)
+      expect(computed, `${label} is a background, and no entry computes ${hold.under} on it`).toBe(true)
+    } else if (hold.pair) {
+      for (const theme of hold.themes) expect(pairLabels, label).toContain(`${theme}: ${hold.pair}`)
+    } else if (hold.token) expect(colour, `${label} repeats ${hold.token} of the ${hold.theme} theme`).toBe(themes[hold.theme][hold.token])
+    else expect(hold, `${label} says what holds it`).toEqual({ logo: true })
+  })
+
+  it('every token of the themes is read by a pair above, or is listed as decorative with its reason', () => {
+    const unread = Object.keys(themes.dark).filter((token) => !readTokens.has(token))
+    expect(unread.sort(), 'tokens that no pair reads: add a pair with its minimum').toEqual(Object.keys(DECORATIVE_TOKENS).sort())
+  })
+})
+
+describe('the finder of fixed colours sees every way to write one', () => {
+  // Checked by itself, because a finder that finds nothing would pass every day.
+  const coloursOf = (file, source) => fixedColoursOf(file, source).map((c) => c.colour)
+
+  it.each([
+    ['a.css', '.x { color: #777; }', ['#777']],
+    ['a.css', '@media print { .x { border: 1px solid #12345678; } }', ['#12345678']],
+    ['a.css', '.x { color: Red; background: linear-gradient(white, var(--w-bg)); }', ['Red', 'white']],
+    ['a.css', '.x { --tint: hsl(20 10% 50%); color: color-mix(in srgb, var(--w-text) 50%, white); }', ['hsl(20 10% 50%)', 'color-mix(in srgb, var(--w-text) 50%, white)']],
+    ['a.css', ".x { background: url(\"data:image/svg+xml,%3Csvg fill='%23abcdef' stroke='red'/%3E\"); }", ['#abcdef', 'red']],
+    ['a.css', `.x { background: url(data:image/svg+xml;base64,${Buffer.from('<svg fill="#abcdef"/>').toString('base64')}); }`, ['#abcdef']],
+    ['a.jsx', "const A = ({ on }) => <p style={{ color: on ? 'red' : '#777' }}>#123</p>", ['red', '#777']],
+    ['a.jsx', 'const A = () => <path fill="white" stroke="currentColor" />', ['white']],
+    ['a.js', "el.style.background = 'gold'; el.style.setProperty('--x', 'navy')", ['gold', 'navy']],
+    ['a.js', 'const css = `rgba(${r}, 0, 0, 1)`; const html = \'<svg fill="red"></svg>\'', ['rgba(', 'red']],
+    ['a.html', '<!-- #fff --><meta name="theme-color" content="red"><p style="color: tan">red</p>', ['red', 'tan']],
+    ['a.svg', '<svg><style>.a { fill: teal }</style><path stroke="#0f0"/></svg>', ['#0f0', 'teal']],
+  ])('%s: %s', (file, source, colours) => expect(coloursOf(file, source).sort()).toEqual([...colours].sort()))
+
+  it('leaves out tokens, comments, words that are not colours, and what follows the theme', () => {
+    expect(coloursOf('a.css', '/* #fff red */ .red { color: var(--w-tint-violet); fill: currentColor; background: transparent; white-space: nowrap; }')).toEqual([])
+    expect(coloursOf('a.js', "// '#fff'\nconst tone = 'violet'; const note = 'see #20211'; go('#main')")).toEqual([])
+  })
+
+  it('refuses a kind of file that it cannot read', () => {
+    expect(() => fixedColoursOf('src/a.scss', '')).toThrow(/does not know how to read/)
+  })
+
+  it('names the colour, the file and the line of a colour that nobody listed, and a second use of a listed one', () => {
+    const colours = fixedColoursOf('src/a.css', '.x {\n  color: #777;\n}\n.x { fill: #777; }')
+    const { unknown } = compare(colours, [['src/a.css', '.x', '#777', {}]])
+    expect(unknown).toHaveLength(1)
+    expect(unknown[0]).toMatch(/^#777 in src\/a\.css:4 \.x \{ fill: #777 \}\n {4}\d+\.\d\d:1 on the dark --w-surface/)
   })
 })
