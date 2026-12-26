@@ -30,7 +30,7 @@ const OLD = (company, contact) => `${company} ${EN_DASH} ${contact}`
 describe('the name of a provider in one line', () => {
   it('is "contact (company)", or the company alone when there is no contact person', () => {
     expect(providerName({ company: 'Fake Cleaners', contact_name: 'Fake Person' })).toBe('Fake Person (Fake Cleaners)')
-    expect(providerName({ company: 'ניקיון', contact_name: 'ליאור' })).toBe('ליאור (ניקיון)') // the owner's example
+    expect(providerName({ company: 'ניקיון', contact_name: 'פלוני' })).toBe('פלוני (ניקיון)') // in Hebrew
     for (const none of ['', null, undefined]) expect(providerName({ company: 'Fake Cleaners', contact_name: none })).toBe('Fake Cleaners')
     expect(providerSnapshotName({ company: 'Fake Cleaners', contact_name: 'Fake Person' })).toBe('Fake Person (Fake Cleaners)') // the snapshot is this form
   })
@@ -48,7 +48,7 @@ describe('the name of a provider in one line', () => {
 // Each stored text and the name it is read as. The edges of the split are the point of this list.
 const READ_CASES = [
   [OLD('Fake Cleaners', 'Fake Person'), 'Fake Person (Fake Cleaners)'], // the older form
-  [OLD('ניקיון', 'ליאור'), 'ליאור (ניקיון)'],
+  [OLD('ניקיון', 'פלוני'), 'פלוני (ניקיון)'],
   [OLD('Уборка', 'Иван'), 'Иван (Уборка)'],
   ['Fake Person (Fake Cleaners)', 'Fake Person (Fake Cleaners)'], // today's form, as it is
   ['Fake Cleaners', 'Fake Cleaners'], // the company alone, in either form
@@ -81,7 +81,7 @@ describe('reading a stored name', () => {
   })
 
   it('a stored name in the older form is read as the snapshot that today\'s code writes for the same provider', () => {
-    for (const [company, contact] of [['Fake Cleaners', 'Fake Person'], ['ניקיון', 'ליאור'], ['גינון ירוק', 'שרה ברק']]) {
+    for (const [company, contact] of [['Fake Cleaners', 'Fake Person'], ['ניקיון', 'פלוני'], ['גינון ירוק', 'שרה ברק']]) {
       expect(readProviderName(OLD(company, contact))).toBe(providerSnapshotName({ company, contact_name: contact }))
     }
   })
