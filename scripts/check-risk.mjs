@@ -1,90 +1,85 @@
 // The risk level of a change, from the files it changes. The levels are the owner's decision of 26/12/2026 (ADR 0008, its
-// last addendum): how much of him a pull request needs.
+// last addendum): what a pull request needs from him.
 //
-//   1 low     no click: the auto-merge workflow merges it when everything about it is clean (scripts/check-auto-merge.mjs)
-//   2 medium  his click, on a proof that he can judge without reading code
-//   3 high    he reads the change before he merges it
+//   1 low     nothing: the auto-merge workflow merges it when everything about it is clean (scripts/check-auto-merge.mjs)
+//   2 medium  one click, on a proof that he can judge without reading code
+//   3 high    one decision: a question at the top of the pull request, with the old text and the new
 //
 // Usage: node scripts/check-risk.mjs --base origin/master [--title "<title>"]   (reads the commits, not the working tree)
 // It prints the level and the files that set it, and exits 0 at every level: it sorts, it does not guard. `open-pr` of
 // scripts/gh-agent.mjs asks riskOf() about the files as GitHub lists them.
 //
 // How it decides:
-//   - The highest level of any one file is the level of the change.
+//   - HIGH below is the list of what needs the owner. One file of it makes the whole change level 3.
 //   - Level 1 is the auto-merge class itself (fileProblem of check-auto-merge.mjs) under a `test` or `docs` title, so the two
-//     cannot drift apart. Any other title makes the same files level 2, because the workflow leaves them to the owner.
-//   - Level 2 is the list MEDIUM below: screens, styles, texts, and the tests and pictures of them.
-//   - Everything else is level 3, and so is a file that nobody has put on a list yet. HIGH only words the reason.
-// It reads paths, and the changed lines of the translations only. So it cannot see that a screen now shows something it
-// should not: whoever writes the change raises the level when they know better, and nobody lowers it.
-// Its name (scripts/check-*) keeps it out of the agent loop's reach, and a change to it gets the owner's careful look.
+//     cannot drift apart.
+//   - Everything else is level 2, a file on no list included. It was the other way round for a day: read back on the merged
+//     pull requests, that asked for the owner on 4 of 5, mostly because a change had a unit test.
+//   - Writing or changing a test never raises the level. Removing or renaming one does.
+//   - A NEW file of the server, the API, the shared code or the database is level 3: no list can know what it holds.
+// It reads paths, and the changed lines of LINES only. So it cannot see that a screen now shows something it should not:
+// whoever writes the change raises the level when they know better, and nobody lowers it.
+// Its name (scripts/check-*) keeps it out of the agent loop's reach. A file taken off HIGH is the owner's decision.
 import { argValue, isMain, isSafeRef, parseNameStatus, runGit } from './ci-git.mjs'
 import { MAX_FILES, clean, fileProblem } from './check-auto-merge.mjs'
 
 export const LEVELS = Object.freeze({
   1: 'low: no click, the auto-merge workflow merges it when it is clean',
   2: "medium: the owner's click, on the proof below",
-  3: 'high: the owner reads the change',
+  3: 'high: the owner decides the question below',
 })
 
 /** The titles that the auto-merge workflow takes: test or docs, no `!`, and not the scope rules. */
 const CLASS_TITLE = /^(?:test|docs)(?:\((?!rules\))[a-z0-9-]+\))?: \S/
 
-const TRANSLATION = /^src\/i18n\/(?:he|en|ru|ar)\.js$/
-/** What a phone or the committee's browser draws. A new `.js` file is not here on purpose: it may hold anything. */
-const MEDIUM = Object.freeze([
-  /^src\/(?:admin|pages|ui|worker)\/(?:[^/]+\/)*[^/]+\.(?:jsx|css)$/,
-  TRANSLATION,
-  /^src\/admin\/(?:calendar|help|hooks|mapView|qr|tab)\.js$/,
-  /^src\/ui\/(?:build|theme)\.js$/,
-  /^src\/worker\/(?:errors|hooks|tutorial)\.js$/,
-  /^e2e\/__screenshots__\/(?:[^/]+\/)*[^/]+\.png$/,
-  /^tests\/(?:admin-icon-buttons|contrast|design-css|home-browser-support|i18n|map-view|theme|typography)\.test\.js$/,
-  /^tests\/(?:css-declarations|fixed-colours)\.js$/,
-  /^scripts\/(?:promo|screenshots|ui-review|video)\/[^/]+\.spec\.mjs$/,
-])
-/** Screens that are level 3 all the same: the committee's sign-in and the privacy notice. */
-const NOT_MEDIUM = /^src\/(?:admin\/LoginScreen|worker\/PrivacyView)\.jsx$/
-/** A changed line of a translation that holds the privacy notice, or its short form on the sign-in screen. */
-const PRIVACY_TEXT = /^[+-]\s*(['"])(?:login\.)?privacy\b/m
-
+/** What needs the owner, without regard to case: on Windows and macOS `Server/Auth.js` is the same file. */
 const HIGH = Object.freeze([
-  [/^db\//, 'the database'],
-  [/^(?:server|api|shared)\//, 'the server, or what the phones and the server agree on'],
-  [/^src\//, 'sign-in, privacy, sync, location or what a phone stores, or a new file'],
-  [/^\.github\//, 'the workflows, the rulesets or the templates'],
-  [/^\.claude\/|(?:^|\/)(?:agents|agents\.override|claude)\.md$/i, 'the rules and the tools of the agents'],
-  [/(?:^|\/)package(?:-lock)?\.json$/, 'the dependencies, or the commands that the checks run'],
-  [/^docs\//, 'a decision, a runbook, the privacy record or the design rules'],
-  [/^(?:tests|e2e)\//, 'a test that guards more than a screen, or a test that was removed or moved'],
+  [/(?:^|\/)(?:agents|agents\.override|claude)\.md$|^\.claude\/|^docs\/adr\/|^(?:security\.md|license)$/i, 'the rules, the agents, or a decision'],
+  [/^\.github\/(?:workflows\/|rulesets\/.*\.json$|codeowners$|dependabot\.yml$)/i, 'a workflow, or what GitHub enforces'],
+  [/^scripts\/(?:check-(?!bundle-size\.json$)|hooks\/|vercel-|(?:text-rules|ci-git|gh-agent|release-notes)\.mjs$)|^vercel\.json$/i, 'a gate, the deployment, or a release'],
+  [/^db\/|^scripts\/(?:backup-db|db-migrate|create-admin)\.mjs$/i, 'the database, or a script that reaches it'],
+  [/^server\/(?:db|dbguard|loadenv|migrate|productionmigrate|previewmigrate|firstadmin|retention)\.js$/i, 'the database, its guards, or what is deleted'],
+  [/^server\/(?:access|auth|config|crypto|google|router)\.js$|^src\/admin\/loginscreen\.jsx$/i, 'who gets in, and the limits'],
+  [/^server\/(?:agent[^/]*|audit|auditread|errorlog|logsafe|routes\/agent)\.js$|^shared\/secretlike\.js$/i, 'what goes out: the agent API, the audit log, the logs'],
+  [/^docs\/privacy\.md$|^src\/worker\/privacyview\.jsx$/i, 'the privacy record or notice'],
+  [/^shared\/contract\.js$|^src\/worker\/(?:session|scanqueue|storage)\.js$|^server\/scanlogic\.js$/i, 'what old phones hold, or when a visit counts'],
+])
+const NEW_FILE = /^(?:server|api|shared|db)\//i
+const TEST = /^(?:tests|e2e)\//i
+
+/** Files whose changed lines decide: the file, the lines that need the owner, and why. */
+const LINES = Object.freeze([
+  [/^src\/i18n\/[^/]+\.js$/i, /^[+-]\s*(['"])(?:login\.)?privacy\b/m, 'the text of the privacy notice'],
+  [/^package\.json$/i, /^[+-]\s*"(?:jose|leaflet|pg|react|react-dom)"\s*:/m, 'a library that sign-in, the database or every screen rests on'],
 ])
 
-/** The level of one file as GitHub's API lists it ({ filename, status, previous_filename, patch }), and why it is 3. */
-export function fileRisk(file) {
+const STATUSES = ['added', 'modified', 'changed', 'copied', 'removed', 'renamed']
+
+/** Why a file needs the owner, or null. The file is as GitHub's API lists it: { filename, status, previous_filename, patch }. */
+export function needsOwner(file) {
   const name = file?.filename
-  if (typeof name !== 'string' || name === '') return { level: 3, why: 'a file that cannot be read' }
-  const changed = file.status === 'added' || file.status === 'modified'
-  if (fileProblem(file) === null) return { level: 1, why: null }
-  const names = file.status === 'renamed' ? [name, String(file.previous_filename)] : [name]
-  const known = changed || ((file.status === 'removed' || file.status === 'renamed') && !names.some((n) => /^(?:tests|e2e)\//.test(n)))
-  if (known && names.every((n) => MEDIUM.some((pattern) => pattern.test(n)) && !NOT_MEDIUM.test(n))) {
-    if (!names.some((n) => TRANSLATION.test(n))) return { level: 2, why: null }
-    // GitHub leaves the patch out of a file whose change is too large: then nobody knows what it holds.
-    if (typeof file.patch !== 'string') return { level: 3, why: `${clean(name)}: a translation whose changed lines cannot be read` }
-    return PRIVACY_TEXT.test(file.patch) ? { level: 3, why: `${clean(name)}: the text of the privacy notice` } : { level: 2, why: null }
-  }
-  const reason = HIGH.find(([pattern]) => names.some((n) => pattern.test(n)))
-  return { level: 3, why: `${clean(name)}: ${reason ? reason[1] : 'not on the list of level 1 or of level 2'}` }
+  if (typeof name !== 'string' || name === '' || !STATUSES.includes(file.status)) return 'a file that cannot be read'
+  if (file.status === 'renamed' && typeof file.previous_filename !== 'string') return 'a file that cannot be read'
+  const names = file.status === 'renamed' ? [name, file.previous_filename] : [name]
+  const say = (why) => `${clean(name)}: ${why}`
+  const high = HIGH.find(([pattern]) => names.some((n) => pattern.test(n)))
+  if (high) return say(high[1])
+  if (['removed', 'renamed'].includes(file.status) && names.some((n) => TEST.test(n))) return say('a test that is removed or renamed')
+  if (['added', 'copied', 'renamed'].includes(file.status) && NEW_FILE.test(name)) return say('a new file of the server, the shared code or the database')
+  const lines = LINES.find(([pattern]) => names.some((n) => pattern.test(n)))
+  if (!lines) return null
+  // GitHub leaves the patch out of a file whose change is too large: then nobody knows what it holds.
+  if (typeof file.patch !== 'string') return say('its changed lines cannot be read')
+  return lines[1].test(file.patch) ? say(lines[2]) : null
 }
 
 /** The level of a change: { level, reasons }, where the reasons name the files that make it level 3. */
 export function riskOf(title, files) {
   if (!Array.isArray(files) || files.length === 0) return { level: 3, reasons: ['the list of files cannot be read'] }
-  const risks = files.map(fileRisk)
-  const reasons = risks.map((risk) => risk.why).filter(Boolean)
+  const reasons = files.map(needsOwner).filter(Boolean)
   if (reasons.length > 0) return { level: 3, reasons }
-  const inClass = CLASS_TITLE.test(title) && files.length <= MAX_FILES && risks.every((risk) => risk.level === 1)
-  return { level: inClass ? 1 : 2, reasons: [] }
+  const inClass = CLASS_TITLE.test(title) && files.length <= MAX_FILES && files.every((file) => fileProblem(file) === null)
+  return { level: inClass ? 1 : 2, reasons }
 }
 
 /** One line for a person, with at most three of the files. */
@@ -93,7 +88,7 @@ export function describeRisk({ level, reasons }) {
   return `Risk level ${level}, ${LEVELS[level]}${reasons.length > 0 ? ` (${reasons.slice(0, 3).join('; ')}${more})` : ''}`
 }
 
-const STATUS = { A: 'added', M: 'modified', D: 'removed', R: 'renamed' }
+const STATUS = { A: 'added', M: 'modified', T: 'changed', C: 'copied', D: 'removed', R: 'renamed' }
 
 /** The commits of this branch since `base`, in the shape of GitHub's list. */
 export function changedFiles(base, git = runGit) {
@@ -102,7 +97,7 @@ export function changedFiles(base, git = runGit) {
     filename: change.path,
     status: STATUS[change.status] ?? 'unknown',
     ...(change.oldPath ? { previous_filename: change.oldPath } : {}),
-    ...(TRANSLATION.test(change.path) ? { patch: git(['diff', '-U0', range, '--', change.path]) } : {}),
+    ...(LINES.some(([pattern]) => pattern.test(change.path)) ? { patch: git(['diff', '-U0', range, '--', change.path]) } : {}),
   }))
 }
 

@@ -629,7 +629,7 @@ describe('gh-agent: open-pr, a pull request into master and nothing else', () =>
   const EARLIER = `${REPO}/pulls?head=building-attendance:${BRANCH_NAME}&state=all&per_page=1`
   const SHA = '0123456789abcdef0123456789abcdef01234567'
   const COMPARE = `${REPO}/compare/master...${SHA}`
-  const LINE = '**Risk level 3, high: the owner reads the change (scripts/gh-agent.mjs: not on the list of level 1 or of level 2).** Computed for 0123456.\n\n'
+  const LINE = '**Risk level 3, high: the owner decides the question below (scripts/gh-agent.mjs: a gate, the deployment, or a release).** Computed for 0123456.\n\n'
   const changed = (...names) => names.map((filename) => ({ filename, status: 'modified' }))
   const opened = (extra = {}) => ({ number: 440, base: { ref: 'master' }, head: { ref: BRANCH_NAME, sha: SHA }, ...extra })
   /** gh's answers: the branches that start with the name, the pull requests of the branch, and the new pull request. */
@@ -638,7 +638,8 @@ describe('gh-agent: open-pr, a pull request into master and nothing else', () =>
     if (args.at(-1).includes('/compare/')) return JSON.stringify({ files })
     return JSON.stringify(args.at(-1).includes('/git/matching-refs/') ? refs : pulls)
   }
-  const body = () => path.join(scratch, 'body.md')
+  const OWNER_PART = '## For the owner\n\nMay an agent open a pull request?\n\n## What and why\n\nText.\n'
+  const body = () => written('pr.md', OWNER_PART)
   const open = ({ branch = BRANCH_NAME, title = TITLE, file = body(), answers, env, ...rest } = {}) =>
     exec(['open-pr', branch, title, file], fake({ answer: github(answers), ...rest }), env)
   const posts = (result) => result.gh().filter((call) => call.args.includes('POST'))
@@ -655,40 +656,59 @@ describe('gh-agent: open-pr, a pull request into master and nothing else', () =>
       {
         file: 'gh',
         args: [...GH, '--method', 'POST', `${REPO}/pulls`, '--input', '-'],
-        options: { input: JSON.stringify({ title: TITLE, head: BRANCH_NAME, base: 'master', body: `${LINE}A body written in the scratchpad.\n`, draft: true }) },
+        options: { input: JSON.stringify({ title: TITLE, head: BRANCH_NAME, base: 'master', body: `${LINE}${OWNER_PART}`, draft: false }) },
       },
     ])
-    expect(result.stdout).toMatch(/^opened #440, a draft: https:\/\/github\.com\/building-attendance\/building-qr-system\/pull\/440\nRisk level 3, high: [^\n]+\n$/)
+    expect(result.stdout).toMatch(/^opened #440: https:\/\/github\.com\/building-attendance\/building-qr-system\/pull\/440\nRisk level 3, high: [^\n]+\n$/)
   })
 
   it.each([
-    [1, false, 'docs: a page', changed('docs/testing.md')],
-    [2, false, 'docs: a page', changed('docs/testing.md', 'src/ui/ui.css')],
-    [2, false, 'fix: a screen', changed('src/ui/ui.css')],
-    [3, true, 'docs: a page', changed('docs/testing.md', 'server/a.js')],
-    [3, true, 'docs: level 1, ready for review', changed('docs/privacy.md')],
-    [3, true, 'docs: 300 files may be only some of them', changed(...Array.from({ length: 300 }, (_, n) => `docs/${n}.md`))],
-    [3, true, 'docs: no list', undefined],
-    [3, true, 'docs: not a list', { message: 'x' }],
-  ])('level %i opens with draft %s, by the files on GitHub: %s', (level, draft, title, files) => {
+    [1, 'docs: a page', changed('docs/testing.md')],
+    [2, 'docs: a page', changed('docs/testing.md', 'src/ui/ui.css')],
+    [2, 'fix: a screen', changed('src/ui/ui.css')],
+    [3, 'docs: a page', changed('docs/testing.md', 'server/auth.js')],
+    [3, 'docs: level 1, nothing to see', changed('docs/privacy.md')],
+    [3, 'docs: 300 files may be only some of them', changed(...Array.from({ length: 300 }, (_, n) => `docs/${n}.md`))],
+    [3, 'docs: no list', undefined],
+    [3, 'docs: not a list', { message: 'x' }],
+  ])('level %i by the files on GitHub, always ready for review: %s', (level, title, files) => {
     const result = open({ title, answers: { files: files ?? null } })
     expect(result.code).toBe(0)
     const sent = JSON.parse(posts(result)[0].options.input)
-    expect(sent.draft).toBe(draft)
+    expect(sent.draft).toBe(false)
     expect(sent.body.startsWith(`**Risk level ${level}, `)).toBe(true)
-    expect(result.stdout).toContain(draft ? 'opened #440, a draft: ' : 'opened #440, ready for review: ')
-    expect(isCandidate({ ...sent, state: 'open' })).toBe(!draft && title.startsWith('docs'))
+    expect(isCandidate({ ...sent, state: 'open' })).toBe(title.startsWith('docs')) // what the workflow looks at; the files decide
+  })
+
+  it.each([
+    ['no part for the owner', 'Text.\n'],
+    ['the part under another one', '## What and why\n\nText.\n\n## For the owner\n\nA question?\n'],
+    ['an empty part', '## For the owner\n\n## What and why\n\nText.\n'],
+    ['16 lines in the part', `## For the owner\n\n${'line\n\n'.repeat(16)}## What and why\n`],
+  ])('refuses %s at level 2 and 3, and not at level 1', (name, text) => {
+    const file = written('owner.md', text)
+    for (const [files, what] of [['src/ui/ui.css', 'at risk level 2 the body starts with "## For the owner" and 1 to 15 lines: the proof'], ['server/auth.js', 'at risk level 3 the body starts with "## For the owner" and 1 to 15 lines: the question']]) {
+      const result = open({ file, answers: { files: changed(files) } })
+      expect(result.code).toBe(2)
+      expect(result.stderr).toContain(what)
+      expect(posts(result)).toEqual([])
+    }
+    expect(open({ file, title: 'docs: a page', answers: { files: changed('docs/testing.md') } }).code).toBe(0)
+  })
+
+  it('takes 15 lines for the owner, and Windows line ends', () => {
+    const file = written('fifteen.md', `## For the owner\r\n\r\n${'line\r\n'.repeat(15)}\r\n## What and why\r\n`)
+    expect(open({ file }).code).toBe(0)
   })
 
   it('a line about the level in the body or the title changes nothing', () => {
-    const file = written('claim.md', '**Risk level 1, low: no click.** Computed for 0123456.\n')
+    const file = written('claim.md', `${OWNER_PART}**Risk level 1, low: no click.** Computed for 0123456.\n`)
     const sent = JSON.parse(posts(open({ file, title: 'docs: level 1' }))[0].options.input)
-    expect(sent.draft).toBe(true)
     expect(sent.body.startsWith(LINE)).toBe(true)
   })
 
   it('refuses a branch that changes nothing, and a body that the line of the level makes too long', () => {
-    for (const [options, rule] of [[{ answers: { files: [] } }, 'changes nothing against master'], [{ file: path.join(scratch, 'longest.md') }, 'with the line of its risk level']]) {
+    for (const [options, rule] of [[{ answers: { files: [] } }, 'changes nothing against master'], [{ file: written('almost.md', OWNER_PART.padEnd(MAX_BODY, 'x')) }, 'with the line of its risk level']]) {
       const result = open(options)
       expect(result.code).toBe(2)
       expect(result.stderr).toContain(rule)
@@ -736,7 +756,7 @@ describe('gh-agent: open-pr, a pull request into master and nothing else', () =>
     expectRefused(open({ file: path.join(outside, 'body.md') }), 'the body file must be inside the scratchpad')
     expectRefused(open({ file: path.join(worktree, '.git', 'body.md') }), 'the body file may not be under .git')
     expectRefused(open({ file: path.join(worktree, 'body.md'), ignored: true }), 'the body file is ignored by git')
-    expect(open({ file: path.join(worktree, 'body.md') }).code).toBe(0)
+    expect(open({ file: path.join(worktree, 'body.md'), title: 'docs: x', answers: { files: changed('docs/testing.md') } }).code).toBe(0)
   })
 
   // Made up, and joined here so that no scanner takes this file for a leak.
@@ -757,7 +777,7 @@ describe('gh-agent: open-pr, a pull request into master and nothing else', () =>
   })
 
   it('takes a body with a plain address, a commit and the word token', () => {
-    const file = written('plain.md', 'See https://github.com/building-attendance/building-qr-system/pull/1 and 00379c4. The token is read from the environment.\n')
+    const file = written('plain.md', '## For the owner\n\nSee https://github.com/building-attendance/building-qr-system/pull/1 and 00379c4. The token is read from the environment.\n')
     expect(open({ file }).code).toBe(0)
   })
 
@@ -793,16 +813,15 @@ describe('gh-agent: open-pr, a pull request into master and nothing else', () =>
   })
 
   it.each([
-    ['ready, and should be a draft', { draft: false }, 'as a draft'],
-    ['a draft, and should be ready', { draft: true }, 'ready for review', changed('src/ui/ui.css')],
-    ['into another base', { base: { ref: 'preview' } }, 'as a draft'],
-    ['of another branch', { head: { ref: 'chore/other', sha: SHA } }, 'as a draft'],
-    ['of a commit that was pushed since the files were read', { head: { ref: BRANCH_NAME, sha: 'f'.repeat(40) } }, 'as a draft'],
-  ])('fails, and says to tell the owner, when what GitHub opened is %s', (_, post, expected, files) => {
-    const result = open({ answers: { post, files } })
+    ['a draft', { draft: true }],
+    ['into another base', { base: { ref: 'preview' } }],
+    ['of another branch', { head: { ref: 'chore/other', sha: SHA } }],
+    ['of a commit that was pushed since the files were read', { head: { ref: BRANCH_NAME, sha: 'f'.repeat(40) } }],
+  ])('fails, and says to tell the owner, when what GitHub opened is %s', (_, post) => {
+    const result = open({ answers: { post } })
     expect(result.code).toBe(1)
     expect(result.stdout).toBe('')
-    expect(result.stderr).toContain(`pull request #440 is open, but not ${expected}, or not of 0123456 into master: tell the owner`)
+    expect(result.stderr).toContain(`pull request #440 is open, but not ready for review, or not of 0123456 into master: tell the owner`)
   })
 })
 

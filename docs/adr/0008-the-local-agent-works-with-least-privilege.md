@@ -118,22 +118,29 @@ Bad:
   what is on `master`, so the rules that guard a merge guard it too, as they guard the production deployment. The first
   one moved the clone from the `master` of 25/10/2026 to `30a7511` on 21/12/2026.
 
-## Addendum (26/12/2026): how much of the owner a pull request needs, by its risk
+## Addendum (26/12/2026): what a pull request needs from the owner, by its risk
 
 - **Decision** (the owner, 26/12/2026): the owner's time goes by risk. Level 1, low: no click, the auto-merge workflow
   merges its own class when it is clean. Level 2, medium: one click, on a proof that needs no reading of code. Level 3,
-  high: the owner reads the change. The merge itself stays where it was: the owner's, or the workflow's for its class.
-- **Who sets the level:** `scripts/check-risk.mjs`, from the changed files, never the writer. Level 1 is the class of
-  `scripts/check-auto-merge.mjs` itself. Level 2 is a list of screens, styles, texts and their tests. Everything else, a file
-  on no list included, is level 3. It reads paths, so it does not see what a screen shows: CI and the Codex review do.
+  high: the owner decides one question, at the top of the pull request with the old text and the new, in 15 lines at most.
+  The merge itself stays where it was: the owner's, or the workflow's for its class.
+- **Who sets the level:** `scripts/check-risk.mjs`, from the changed files, never the writer. It holds the list of what needs
+  the owner: the rules, the gates, the database, who gets in, what goes out, privacy, and what old phones hold. A new file of
+  the server, the shared code or the database is on it too. A file on no list is level 2, and writing a test never raises
+  a level. It reads paths, so it does not see what a screen shows: CI and the Codex review do.
 - **How it is used:** `scripts/gh-agent.mjs` has a fourth write, `open-pr <branch> <title> <file>`. It opens a pull request
-  into `master` from a branch that is already pushed: ready for review at levels 1 and 2, so that Codex starts at once, and a
-  draft at level 3. Its header says what it refuses, with a test for each.
-- **Why:** each pull request waited for the owner to open it, to mark it ready and to merge it. In a cloud session
-  `gh pr create` fails too, because GitHub's GraphQL is refused there, and `gh api` is denied by the rules.
+  into `master` from a branch that is already pushed, ready for review at every level, so that Codex starts at once. At
+  levels 2 and 3 it refuses a description that does not start with the short part for the owner. Its header says what else
+  it refuses, with a test for each.
+- **Why:** each pull request waited for the owner to open it, to mark it ready and to merge it, and in a cloud session an
+  agent could not open one at all (`gh pr create` needs GraphQL, which is refused there, and `gh api` is denied). A reading of
+  all the merged pull requests on 26/12/2026 found no record of a mistake that the owner's reading of code caught, and a
+  median of one to two minutes from all clear to the merge, so the clicks cost more than the reading gave. The desktop app's
+  chats were not in reach of that reading.
+- **What it gives up:** at level 2 the owner does not read code, server code that is not on the list included. And nothing
+  makes a merge wait for the Codex review yet, so a finding can still arrive after the owner's click.
 - **ADR 0003 and ADR 0006 stand.** Only the owner, or the auto-merge workflow, merges, and Codex reviews what Claude wrote.
   The agent loop in GitHub Actions still opens no pull request: `open-pr` refuses to run there and refuses a `claude/` branch.
-- **What it gives up:** the look that the owner had between a draft and "Ready for review", at levels 1 and 2.
 - **Still open:** the wrapper is a guardrail, not a boundary, like the rest of this decision. A push after the opening can
   raise the level, and only the writer sees that. In a cloud session an agent can neither mark a conversation of Codex as
   resolved (GraphQL) nor ask Codex for another round, and auto-merge needs a review of the exact head: a level 1 pull request

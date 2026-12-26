@@ -62,9 +62,14 @@ Judge each command by its exit code, never by the last lines of its output. Comm
 | Check | Command | Exit code | What it showed |
 | --- | --- | --- | --- |
 
-At risk level 2 the owner does not read the code, so the description of the pull request opens with a proof in a few lines
-of plain words: what a person saw before and sees now, a picture on a phone and one on a computer when a screen changed, the
-test that failed before and passes now, and one line that names the risk. Everything else comes under it.
+The owner does not read the code, so at risk level 2 and 3 the description of the pull request starts with `## For the owner`,
+at most 15 lines in plain words. Everything else comes under it.
+
+- **Level 2, the proof:** what a person saw before and sees now, a picture on a phone and one on a computer when a screen
+  changed, the test that failed before and passes now, and one line that names the risk. A raised budget gives the number. A
+  change that a real iPhone could show differently (focus, zoom, scroll, the keyboard) says so.
+- **Level 3, one question:** what the owner decides, with the old text and the new side by side, and what you suggest. When
+  there is nothing to decide, say that, and why the file is on the list.
 
 Then **Left to CI** (which of the four, and the state of each), **Not checked** (with the reason), and **By hand on a real
 iPhone**, only when `docs/manual-ios-checklist.md` calls for it.

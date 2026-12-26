@@ -11,8 +11,8 @@
 //                                 and a fixed query first shows that the thread is in this repository
 //   pr-body <pr> <file>           PATCH .../pulls/<pr> with the body read from <file>
 //   reply <pr> <comment id> <file>  POST .../pulls/<pr>/comments/<comment id>/replies with the body read from <file>
-//   open-pr <branch> <title> <file>  POST .../pulls: a pull request of <branch> into master, with the body from <file>: ready
-//                                 for review at risk level 1 or 2, a draft at level 3
+//   open-pr <branch> <title> <file>  POST .../pulls: a pull request of <branch> into master, ready for review, with its risk
+//                                 level and then the body from <file>
 // `threads` and `comments` print only what the owner (OWNER_LOGIN) or the Codex review bot (CODEX_LOGIN) wrote and nobody
 // else edited since (the last editor is null or one of the two), the constants of scripts/check-auto-merge.mjs, and then
 // one line per kind that says how many others they left out: text from anyone else is data that could try to give the
@@ -20,12 +20,14 @@
 // those two. A body <file> is a regular file inside the scratchpad (<temp>/claude) or this worktree, never one that git
 // ignores there (an .env file, a dump) or one under .git, and at most 65,536 characters (GitHub's limit for a body).
 //
-// `open-pr` proposes and does nothing more: no command here merges, approves, or marks a draft as ready. The base (master)
-// and the repository are constants. Ready or draft is not the caller's choice: scripts/check-risk.mjs gives the level of
-// the files that GitHub lists for the pushed commit, and the first line of the description says it. A ready pull request
-// gets the Codex review at once, and the auto-merge workflow may merge one of level 1. A later push can raise the level
-// without changing that line: run check-risk.mjs before each push, and tell the owner when it does. The branch is already
-// pushed here and never had a pull request, so a proposal that the owner closed does not come back under the same name.
+// `open-pr` proposes and does nothing more: no command here merges, approves or marks as ready. The base (master) and the
+// repository are constants. The first line of the description is the risk level, which scripts/check-risk.mjs computes from
+// the files that GitHub lists for the pushed commit, never from what the caller says. At level 2 and 3 the body has to start
+// with the section "## For the owner", at most 15 lines: the proof at level 2, the question at level 3 with the old text and
+// the new. It opens ready for review, so that the Codex review starts at once, and the auto-merge workflow may merge one of
+// level 1. A later push can raise the level without changing that line: run check-risk.mjs before each push, and tell the
+// owner when it does. The branch is already pushed here and never had a pull request, so a proposal that the owner closed
+// does not come back under the same name.
 // Refused: a branch elsewhere (`owner:branch`), master, preview, the branches of the bots (claude/, codex/, dependabot/),
 // GitHub Actions, where the owner's click opens the pull request of the agent loop (ADR 0006), a title that is not a
 // Conventional Commit (scripts/check-pr-title.mjs), and a title or a body that holds what looks like a credential: the
@@ -85,6 +87,9 @@ export const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]
 export const MAX_BRANCH = 100
 /** GitHub lists at most this many files of a comparison, and does not say that it left some out. */
 const MAX_COMPARED_FILES = 300
+/** What the owner reads: the first section of the body, and how many lines it may have (empty ones not counted). */
+const OWNER_HEADING = '## For the owner'
+const MAX_OWNER_LINES = 15
 /** GitHub's limit for a title. */
 export const MAX_TITLE = 256
 /** Branches that open-pr never proposes: the default branch, the preview environment, and the branches of the bots. */
@@ -195,6 +200,17 @@ function checkTitle(value) {
     throw new Refused(`open-pr: <title> must be a Conventional Commit (scripts/check-pr-title.mjs), one plain line of at most ${MAX_TITLE} characters`)
   }
   return value
+}
+
+/** Level 2 and 3 cost the owner time, so the body says first, and briefly, what is wanted. */
+function checkOwnerPart(body, level) {
+  const [heading, ...rest] = body.split('\n').map((line) => line.trim()).filter(Boolean)
+  const end = rest.findIndex((line) => line.startsWith('## '))
+  const count = end === -1 ? rest.length : end
+  if (heading !== OWNER_HEADING || count < 1 || count > MAX_OWNER_LINES) {
+    const what = level === 3 ? 'the question, with the old text and the new' : 'the proof, in plain words'
+    throw new Refused(`open-pr: at risk level ${level} the body starts with "${OWNER_HEADING}" and 1 to ${MAX_OWNER_LINES} lines: ${what}`)
+  }
 }
 
 const inside = (root, file) => {
@@ -405,16 +421,16 @@ const SUBCOMMAND_RUN = {
     const { files } = parse(run('gh', gh(['--method', 'GET', `repos/${REPOSITORY}/compare/${BASE}...${head}`])), 'open-pr')
     if (Array.isArray(files) && files.length === 0) throw new Refused(`open-pr: <branch> changes nothing against ${BASE}`)
     const risk = riskOf(title, Array.isArray(files) && files.length < MAX_COMPARED_FILES ? files : null)
-    const draft = risk.level === 3
+    if (risk.level > 1) checkOwnerPart(body, risk.level)
     const text = `**${describeRisk(risk)}.** Computed for ${head.slice(0, 7)}.\n\n${body}`
     if (text.length > MAX_BODY) throw new Refused(`open-pr: the body is longer than ${MAX_BODY} characters with the line of its risk level`)
-    const input = JSON.stringify({ title, head: branch, base: BASE, body: text, draft })
+    const input = JSON.stringify({ title, head: branch, base: BASE, body: text, draft: false })
     const answer = parse(run('gh', gh(['--method', 'POST', `repos/${REPOSITORY}/pulls`, '--input', '-']), { input }), 'open-pr')
     if (!Number.isInteger(answer.number)) throw new Error('open-pr: GitHub did not name the new pull request')
-    if (answer.draft !== draft || answer.base?.ref !== BASE || answer.head?.ref !== branch || answer.head?.sha !== head) {
-      throw new Error(`open-pr: pull request #${answer.number} is open, but not ${draft ? 'as a draft' : 'ready for review'}, or not of ${head.slice(0, 7)} into ${BASE}: tell the owner`)
+    if (answer.draft !== false || answer.base?.ref !== BASE || answer.head?.ref !== branch || answer.head?.sha !== head) {
+      throw new Error(`open-pr: pull request #${answer.number} is open, but not ready for review, or not of ${head.slice(0, 7)} into ${BASE}: tell the owner`)
     }
-    out(`opened #${answer.number}, ${draft ? 'a draft' : 'ready for review'}: https://${HOST}/${REPOSITORY}/pull/${answer.number}\n${describeRisk(risk)}\n`)
+    out(`opened #${answer.number}: https://${HOST}/${REPOSITORY}/pull/${answer.number}\n${describeRisk(risk)}\n`)
   },
 }
 
