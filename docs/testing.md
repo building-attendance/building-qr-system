@@ -9,7 +9,8 @@ icons, CI or the smoke test.
 Contents: [Setup](#one-time-setup-on-a-new-machine) | [How an E2E run is set up](#how-an-e2e-run-is-set-up) |
 [Running one spec, and reading a failure](#running-one-spec-or-one-project-and-reading-a-failure) |
 [Offline tests](#offline-tests) | [Accessibility](#accessibility) |
-[The page of the shared components](#the-page-of-the-shared-components) | [Visual regression](#visual-regression) | [The pictures of the UI review](#the-pictures-of-the-ui-review) |
+[The page of the shared components](#the-page-of-the-shared-components) | [A new fixed colour](#a-new-fixed-colour) |
+[Visual regression](#visual-regression) | [The pictures of the UI review](#the-pictures-of-the-ui-review) |
 [Two E2E runs on one machine](#two-e2e-runs-on-one-machine) |
 [The icons](#the-icons) | [CI](#ci) | [The smoke test](#the-smoke-test) | [Timing a scan](#timing-a-scan) |
 [Timing the committee and agent API](#timing-the-committee-and-agent-api) |
@@ -58,6 +59,19 @@ card with the "more" menu (`Menu` in `src/admin/ui.jsx`), a box that clips, a ti
 chip and field, and a dialog and a sheet; `?dir=ltr` lays it out left to right, and the theme follows the device. What jsdom
 cannot show is tested there: `e2e/components.spec.js` (the keys of the menu as the browser handles them, where it stands on the
 screen, the dialog at both widths) and the scans of the open menu in `e2e/a11y.spec.js`.
+
+## A new fixed colour
+
+`tests/contrast.test.js` holds every colour of the app to rule V2 of [design.md](design.md). When it fails with "fixed colours that
+the contrast check does not know", a change wrote a colour in place, and the message names the colour, the file and the
+line. In this order:
+
+1. **Use a token** (`var(--w-...)`). It has both themes, and its pairs are already measured.
+2. **If no token fits**, add the colour to `FIXED` in the test. The comment above that list says what an entry can say.
+3. **If the colour fails its ratio**, change the colour. A `finding` entry lets a failing colour stay, and only the owner
+   decides that.
+
+The test reads the files, not the screen: a colour that is put together while the app runs is not in it.
 
 ## Visual regression
 
